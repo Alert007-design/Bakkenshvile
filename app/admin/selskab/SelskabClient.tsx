@@ -62,13 +62,18 @@ export default function SelskabClient({
   ticketTypes,
   csrf,
   idag,
+  forvalgtShow,
 }: {
   shows: Show[];
   ticketTypes: TicketType[];
   csrf: string;
   idag: string;
+  /** Åbnet fra "Opret selskab på denne dato" på /admin/forestillinger. */
+  forvalgtShow?: string;
 }) {
-  const [showId, setShowId] = useState("");
+  const [showId, setShowId] = useState(
+    forvalgtShow && shows.some((s) => s.id === forvalgtShow) ? forvalgtShow : ""
+  );
   const [qty, setQty] = useState<Record<string, string>>({});
   const [tilbage, setTilbage] = useState<Record<string, number> | null>(null);
   const [navn, setNavn] = useState("");
