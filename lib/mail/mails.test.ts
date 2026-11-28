@@ -371,3 +371,22 @@ describe("billetten (rettelser 31. okt. 2026)", () => {
     );
   });
 });
+
+describe("billetmail med gavekort", () => {
+  it("viser hele købet i alt og fordelingen mellem gavekort og betalingskort", () => {
+    const html = billet({ totalKr: 300, gavekortKr: 400 });
+    expect(html).toContain("700 kr.");
+    expect(html).toContain("Betalt med gavekort");
+    expect(html).toContain("Betalt med betalingskort");
+  });
+
+  it("dækker gavekortet alt, vises ingen linje for betalingskort", () => {
+    const html = billet({ totalKr: 0, gavekortKr: 700 });
+    expect(html).toContain("Betalt med gavekort");
+    expect(html).not.toContain("Betalt med betalingskort");
+  });
+
+  it("uden gavekort er mailen som før", () => {
+    expect(billet()).not.toContain("gavekort");
+  });
+});

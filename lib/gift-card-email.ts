@@ -3,6 +3,7 @@
 // de deler sidehoved og sidefod med billetmailen. Ren HTML — ingen afhængighed
 // af betalingsudbyderen; alt bygges fra vores egen gavekort-række.
 
+import { siteUrl } from "@/lib/site-url";
 import {
   FARVER,
   SKRIFT,
@@ -101,7 +102,7 @@ ${gyldigLinje}
       </table>
 
 ${mellemoverskrift("Sådan bruger du det", "32px 0 8px")}
-      <p style="margin:0;font-family:${SKRIFT};font-size:15px;line-height:24px;color:${FARVER.blaek};">Skriv til <a href="mailto:${REDEEM_EMAIL}" style="color:${FARVER.groen};">${REDEEM_EMAIL}</a> med koden, eller vis koden i døren, når du kommer. Vi glæder os til at se dig i Bakkens Hvile.</p>`;
+      <p style="margin:0;font-family:${SKRIFT};font-size:15px;line-height:24px;color:${FARVER.blaek};">Skriv koden i feltet "Gavekort", når du køber billetter på <a href="${siteUrl()}/book" style="color:${FARVER.groen};">hjemmesiden</a>. Er der penge tilbage på gavekortet efter købet, kan resten bruges i baren under forestillingen. Du kan også skrive til <a href="mailto:${REDEEM_EMAIL}" style="color:${FARVER.groen};">${REDEEM_EMAIL}</a> med koden. Vi glæder os til at se dig i Bakkens Hvile.</p>`;
 
   return mailLayout({
     title: "Du har fået et gavekort til Bakkens Hvile",

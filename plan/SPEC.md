@@ -1,7 +1,6 @@
 # Gavekort i billetkøbet
 
-Skrevet 28-11-2026. Afventer ejerens godkendelse. Der rettes ingen kode, før
-planen er godkendt.
+Skrevet og godkendt af ejeren 28-11-2026, med de to svar nedenfor.
 
 ## Hvad funktionen skal kunne
 
@@ -18,17 +17,19 @@ det gamle billetsystem, som blev lagt ind i gift_cards 31-10-2026 (fx
 3. Er der et restbeløb at betale, sendes kunden til Viva med det beløb.
    Dækker gavekortet hele købet, er der ingen Viva-betaling. Bookingen
    markeres betalt med det samme, pladserne sælges, og billetten sendes.
-4. Er gavekortet større end købet, bliver resten stående på gavekortet og kan
-   bruges en anden gang. (Afventer ejerens svar, spørgsmål 1.)
-5. Ét gavekort pr. køb. (Afventer ejerens svar, spørgsmål 2.)
+4. Et gavekort kan kun bruges én gang på hjemmesiden. Er det større end
+   købet, kan resten kun bruges i baren under forestillingen (ejerens svar).
+   Siden opfordrer derfor kunden til at bruge hele beløbet, fx på drikkevarer.
+5. Flere gavekort kan kombineres i ét køb, højst 5 (ejerens svar).
 6. Gavekortets beløb holdes, mens kunden betaler hos Viva, så det ikke kan
    bruges to gange samtidig. Lykkes betalingen, bliver fradraget endeligt.
    Fejler eller udløber den, frigives beløbet igen, ligesom pladserne.
 7. Billetmailen, kvitteringen og salgsmailen til kontoret viser
    "Betalt med gavekort" og beløbet. Bookingen i Airtable får beløbet i en
    note, så kontoret kan se det.
-8. /admin/gavekort viser restbeløbet og hvilke bookinger, kortet er brugt
-   på. "Markér som brugt" virker som i dag og bruger hele restbeløbet.
+8. /admin/gavekort viser, hvilke bookinger kortet er brugt på, og resten til
+   baren. "Markér som brugt" virker som i dag og bruges, når resten er
+   indløst i baren.
 9. Linjen om gavekort på /gavekort og i handelsbetingelserne rettes, så den
    siger, at gavekortet kan bruges direkte ved billetkøb.
 

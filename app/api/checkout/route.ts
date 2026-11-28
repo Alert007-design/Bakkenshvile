@@ -17,7 +17,25 @@ import {
 import { getDb } from "@/lib/db";
 import { getPaymentProvider } from "@/lib/payments";
 import { vivaSourceCode } from "@/lib/payments/viva-client";
-import { createTicketPayment, type TicketLineItem } from "@/lib/ticket-payments";
+import {
+  createTicketPayment,
+  markTicketPaidByRef,
+  revertTicketPaidByRef,
+  type TicketLineItem,
+} from "@/lib/ticket-payments";
+import {
+  erSpaerret,
+  fordelFradrag,
+  frigivGavekortForBetaling,
+  hashIp,
+  holdGavekort,
+  registrerForkertForsoeg,
+  SPAERRET_BESKED,
+  vurderGavekortListe,
+  type Fordeling,
+} from "@/lib/gavekort-brug";
+import { fulfillTicketPayment } from "@/lib/billet-fulfill";
+import { meldSalg, salgFraBillet } from "@/lib/salgsmail";
 import { generateBookingKey, onlineDiscountActive } from "@/lib/genbestil";
 import {
   KAPACITETSKATEGORIER,
@@ -219,6 +237,43 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // --- Gavekort -------------------------------------------------------------
+    //
+    // Koderne tjekkes, før noget oprettes. Forkerte koder tæller som forsøg
+    // pr. netforbindelse, så koder ikke kan gættes (lib/gavekort-brug.ts).
+    // Selve beløbene holdes først, når bookingen findes (længere nede).
+    const gavekortKoder: string[] = Array.isArray(body.gavekort)
+      ? body.gavekort.filter((k: unknown) => typeof k === "string" && k.trim() !== "")
+      : [];
+    let fordeling: Extract<Fordeling, { ok: true }> = {
+      ok: true,
+      fradrag: [],
+      gavekortOre: 0,
+      tilBetalingOre: result.totals.totalOre,
+      restPaaKortOre: 0,
+    };
+    if (gavekortKoder.length > 0) {
+      const ipHash = hashIp(
+        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "ukendt"
+      );
+      if (await erSpaerret(db, ipHash)) {
+        return NextResponse.json({ error: SPAERRET_BESKED }, { status: 429 });
+      }
+      const vurdering = await vurderGavekortListe(db, gavekortKoder);
+      if (!vurdering.ok) {
+        if (vurdering.ukendt) await registrerForkertForsoeg(db, ipHash);
+        return NextResponse.json(
+          { error: vurdering.besked, gavekort: vurdering.kode },
+          { status: 400 }
+        );
+      }
+      const f = fordelFradrag(result.totals.totalOre, vurdering.kort);
+      if (!f.ok) {
+        return NextResponse.json({ error: f.besked, gavekort: f.kode }, { status: 400 });
+      }
+      fordeling = f;
+    }
+
     // --- Advarsel om dobbeltbooking ------------------------------------------
     //
     // Lige før der oprettes noget: har samme e-mail inden for den seneste time
@@ -325,12 +380,82 @@ export async function POST(req: NextRequest) {
       amountSubtotalOre: l.amountSubtotalOre,
       kind: l.kind,
     }));
-    const expectedTotalOre = result.totals.totalOre;
     const discountOre = result.totals.discountOre;
 
     // Pladserne er nu holdt. Går noget galt herfra og indtil gæsten er sendt
     // til betaling, skal de gives tilbage med det samme — ellers ville de stå
     // og blokere i 20 minutter for en bestilling, der aldrig blev til noget.
+    //
+    // Med gavekort holdes beløbene på kortene under en foreløbig reference,
+    // før Viva-betalingen oprettes, så to samtidige køb aldrig kan bruge samme
+    // kort. Referencen skiftes til betalingens, når den findes.
+    const giftCardOre = fordeling.gavekortOre;
+    const tilBetalingOre = fordeling.tilBetalingOre;
+    const foreloebigRef = `GAVEKORT-${bookingNo}`;
+    if (giftCardOre > 0) {
+      const hold = await holdGavekort(db, {
+        fradrag: fordeling.fradrag,
+        bookingId: bookingRecord.id,
+        bookingNo,
+        paymentRef: foreloebigRef,
+        holdMinutter: HOLD_MINUTTER,
+      });
+      if (!hold.ok) {
+        await frigivForBooking(db, bookingRecord.id);
+        return NextResponse.json(
+          {
+            error: `Gavekortet ${hold.kode} er netop blevet brugt i et andet køb.`,
+            gavekort: hold.kode,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Gavekortene dækker hele købet: ingen Viva-betaling. Bookingen gøres
+    // betalt og billetten sendes med det samme, med præcis den samme kode,
+    // som Viva-webhooken bruger.
+    if (giftCardOre > 0 && tilBetalingOre === 0) {
+      try {
+        await createTicketPayment(db, {
+          paymentRef: foreloebigRef,
+          flow: "billet",
+          bookingId: bookingRecord.id,
+          bookingNo,
+          customerEmail: customer.email || null,
+          customerName: customer.name,
+          expectedTotalOre: 0,
+          discountOre,
+          lineItems: ledgerLines,
+          giftCardOre,
+        });
+        await knytBetalingsreference(db, bookingRecord.id, foreloebigRef);
+        const betalt = await markTicketPaidByRef(db, {
+          paymentRef: foreloebigRef,
+          amountOre: 0,
+          currency: "dkk",
+        });
+        if (betalt.status !== "paid") throw new Error("Gavekortkøbet kunne ikke markeres betalt");
+        let forestilling = null;
+        try {
+          forestilling = await fulfillTicketPayment(betalt.payment);
+        } catch (err) {
+          await revertTicketPaidByRef(db, foreloebigRef);
+          throw err;
+        }
+        await meldSalg(salgFraBillet(betalt.payment, forestilling));
+      } catch (err) {
+        await frigivGavekortForBetaling(db, foreloebigRef).catch(() => 0);
+        await frigivForBooking(db, bookingRecord.id);
+        throw err;
+      }
+      return NextResponse.json({
+        betaltMedGavekort: true,
+        bookingNo,
+        restPaaKortKr: Math.round(fordeling.restPaaKortOre / 100),
+      });
+    }
+
     let payment;
     try {
       // Betaling oprettes hos den valgte udbyder (Viva) på tickets-sourcen.
@@ -341,7 +466,7 @@ export async function POST(req: NextRequest) {
         orderId: bookingRecord.id,
         orderNumber: bookingNo,
         eventId: showId ?? "",
-        totalOre: expectedTotalOre,
+        totalOre: tilBetalingOre,
         currency: "dkk",
         description: `Bakkens Hvile · billetter · ${bookingNo}`,
         origin,
@@ -350,9 +475,9 @@ export async function POST(req: NextRequest) {
         tags: ["billet", bookingRecord.id],
         merchantTrns: `${bookingNo} · billetter`,
       });
-
-      // Gem det forventede total (til beløbskontrol) + linjer (til mailen) FØR
+      // Gem det forventede beløb (til beløbskontrol) + linjer (til mailen) FØR
       // gæsten sendes til betaling. Fejler dette, sendes gæsten ikke afsted.
+      // Med gavekort er det forventede beløb resten efter fradraget.
       await createTicketPayment(db, {
         paymentRef: payment.paymentRef,
         flow: "billet",
@@ -360,16 +485,27 @@ export async function POST(req: NextRequest) {
         bookingNo,
         customerEmail: customer.email || null,
         customerName: customer.name,
-        expectedTotalOre,
+        expectedTotalOre: tilBetalingOre,
         discountOre,
         lineItems: ledgerLines,
+        giftCardOre,
       });
-
+      if (giftCardOre > 0) {
+        await db.query(
+          `UPDATE gift_card_redemptions SET payment_ref = $2
+            WHERE payment_ref = $1 AND status = 'held'`,
+          [foreloebigRef, payment.paymentRef]
+        );
+      }
       // Knyt betalingens reference til reservationen, så webhooken kan finde
       // pladserne igen — både når betalingen lykkes og når den fejler.
       await knytBetalingsreference(db, bookingRecord.id, payment.paymentRef);
     } catch (err) {
       await frigivForBooking(db, bookingRecord.id);
+      if (giftCardOre > 0) {
+        await frigivGavekortForBetaling(db, foreloebigRef).catch(() => 0);
+        if (payment) await frigivGavekortForBetaling(db, payment.paymentRef).catch(() => 0);
+      }
       throw err;
     }
 

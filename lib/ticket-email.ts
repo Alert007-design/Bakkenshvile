@@ -100,6 +100,8 @@ export interface TicketEmailParams {
   subtotalKr: number;
   discountKr: number;
   totalKr: number;
+  /** Betalt med gavekort. totalKr er det, der er betalt med betalingskort. */
+  gavekortKr?: number;
   discountLabel: string;
   /**
    * Sat, når personalet har flyttet reservationen til en anden dato. Mailen
@@ -157,6 +159,25 @@ function billetFelt(maerkat: string, vaerdi: string, bundmargen = 0): string {
   )}</div>`;
 }
 
+/** Fordelingen af betalingen, når en del er betalt med gavekort. */
+function gavekortLinjer(gavekortKr: number, kortKr: number): string {
+  if (!(gavekortKr > 0)) return "";
+  const linje = (tekst: string, beloeb: string) => `        <tr>
+          <td colspan="2" style="padding:4px 0;font-family:${SKRIFT};font-size:14px;color:${FARVER.daempet};">${escapeHtml(
+    tekst
+  )}</td>
+          <td align="right" style="padding:4px 0;font-family:${SKRIFT};font-size:14px;color:${FARVER.daempet};white-space:nowrap;">${escapeHtml(
+    beloeb
+  )}</td>
+        </tr>`;
+  return [
+    linje("Betalt med gavekort", `${gavekortKr} kr.`),
+    kortKr > 0 ? linje("Betalt med betalingskort", `${kortKr} kr.`) : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function ticketEmailHtml(params: TicketEmailParams): string {
   const {
     customerName,
@@ -170,6 +191,7 @@ export function ticketEmailHtml(params: TicketEmailParams): string {
     subtotalKr,
     discountKr,
     totalKr,
+    gavekortKr = 0,
     discountLabel,
     flytning,
   } = params;
@@ -223,7 +245,8 @@ export function ticketEmailHtml(params: TicketEmailParams): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:2px solid ${FARVER.guld};">
 ${varelinjer}
 ${rabatLinjer}
-${ialtLinje("I alt", `${totalKr} kr.`)}
+${ialtLinje("I alt", `${totalKr + gavekortKr} kr.`)}
+${gavekortLinjer(gavekortKr, totalKr)}
       </table>
 ${momsNote(
   "Alle priser er inklusive 25 % moms."
