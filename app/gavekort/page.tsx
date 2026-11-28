@@ -31,8 +31,9 @@ export default function GavekortPage() {
           </p>
           <p>
             Gavekortet sendes som e-mail til modtageren med en personlig kode og
-            gælder i 3 år. Det indløses ved bestilling via kontor@bakkenshvile.dk
-            eller ved fremvisning i døren. Alle beløb er inkl. moms.
+            gælder i 3 år. Koden skrives ind, når man køber billetter her på
+            siden. Er der penge tilbage på gavekortet efter købet, kan resten
+            bruges i baren under forestillingen. Alle beløb er inkl. moms.
           </p>
         </div>
 

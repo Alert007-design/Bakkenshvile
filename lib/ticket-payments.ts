@@ -33,6 +33,8 @@ export interface TicketPaymentRow {
   discountOre: number;
   lineItems: TicketLineItem[];
   status: "pending" | "paid" | "failed" | "refunded";
+  /** Den del af købet, der er betalt med gavekort (0 eller mangler uden). */
+  giftCardOre?: number;
 }
 
 interface TicketPaymentDbRow {
@@ -47,6 +49,8 @@ interface TicketPaymentDbRow {
   discount_ore: string | number;
   line_items: string;
   status: "pending" | "paid" | "failed" | "refunded";
+  /** Findes først efter migration 011. */
+  gift_card_ore?: string | number | null;
 }
 
 function toRow(r: TicketPaymentDbRow): TicketPaymentRow {
@@ -69,6 +73,7 @@ function toRow(r: TicketPaymentDbRow): TicketPaymentRow {
     discountOre: Number(r.discount_ore),
     lineItems,
     status: r.status,
+    giftCardOre: Number(r.gift_card_ore ?? 0),
   };
 }
 
@@ -82,6 +87,8 @@ export interface CreateTicketPaymentInput {
   expectedTotalOre: number;
   discountOre?: number;
   lineItems: TicketLineItem[];
+  /** Betalt med gavekort. Kræver migration 011, når det er over 0. */
+  giftCardOre?: number;
 }
 
 /**
@@ -92,23 +99,28 @@ export async function createTicketPayment(
   db: Queryable,
   input: CreateTicketPaymentInput
 ): Promise<void> {
+  const params: unknown[] = [
+    input.paymentRef,
+    input.flow,
+    input.bookingId,
+    input.bookingNo,
+    input.customerEmail ?? null,
+    input.customerName ?? null,
+    input.expectedTotalOre,
+    input.discountOre ?? 0,
+    JSON.stringify(input.lineItems ?? []),
+  ];
+  // Kolonnen gift_card_ore findes først efter migration 011. Den skrives kun,
+  // når der faktisk er brugt gavekort, så almindelige køb virker uanset.
+  const medGavekort = (input.giftCardOre ?? 0) > 0;
+  if (medGavekort) params.push(input.giftCardOre);
   await db.query(
     `INSERT INTO ticket_payments
        (payment_ref, flow, booking_id, booking_no, customer_email, customer_name,
-        expected_total_ore, discount_ore, line_items)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        expected_total_ore, discount_ore, line_items${medGavekort ? ", gift_card_ore" : ""})
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9${medGavekort ? ", $10" : ""})
      ON CONFLICT (payment_ref) DO NOTHING`,
-    [
-      input.paymentRef,
-      input.flow,
-      input.bookingId,
-      input.bookingNo,
-      input.customerEmail ?? null,
-      input.customerName ?? null,
-      input.expectedTotalOre,
-      input.discountOre ?? 0,
-      JSON.stringify(input.lineItems ?? []),
-    ]
+    params
   );
 }
 

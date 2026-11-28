@@ -15,6 +15,7 @@ import {
 } from "@/lib/seating-colors";
 import type { Kapacitetskategori } from "@/lib/kapacitet";
 import { SHOW_DURATION_TEXT } from "@/lib/site-config";
+import { fordelFradrag, restTekst } from "@/lib/gavekort-fordeling";
 import "./booking.css";
 
 /** Den faste varighed fra site-config vinder over Airtables felt. */
@@ -518,6 +519,16 @@ export default function BookingClient({
   const [error, setError] = useState<string | null>(null);
   const [showSeatingChart, setShowSeatingChart] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  // Gavekort, som kunden har tilføjet. Saldoen er kun til visning; serveren
+  // tjekker koderne igen og regner selv fradraget ud ved betaling.
+  const [gavekortKode, setGavekortKode] = useState("");
+  const [gavekort, setGavekort] = useState<{ kode: string; saldoKr: number }[]>([]);
+  const [gavekortFejl, setGavekortFejl] = useState<string | null>(null);
+  const [gavekortTjekker, setGavekortTjekker] = useState(false);
+  const [betaltMedGavekort, setBetaltMedGavekort] = useState<{
+    bookingNo: string;
+    restKr: number;
+  } | null>(null);
   // Antal billetter tilbage pr. priskategori. Hentes altid serverside — og
   // altid forfra, når datoen skiftes. Browseren regner aldrig selv tallene ud.
   const [tilbage, setTilbage] = useState<TilbageTal>(null);
@@ -621,6 +632,45 @@ export default function BookingClient({
 
   const total = ticketsTotal + addonSubtotal - discount;
 
+  // Gavekortene trukket fra købet med samme regel som serveren.
+  const gavekortFordeling = useMemo(
+    () =>
+      fordelFradrag(
+        Math.round(total * 100),
+        gavekort.map((g) => ({ code: g.kode, saldoOre: g.saldoKr * 100 }))
+      ),
+    [total, gavekort]
+  );
+  const tilBetaling = gavekortFordeling.ok
+    ? Math.round(gavekortFordeling.tilBetalingOre / 100)
+    : total;
+
+  async function tilfoejGavekort() {
+    const kode = gavekortKode.trim().toUpperCase();
+    setGavekortFejl(null);
+    if (!kode) return;
+    if (gavekort.some((g) => g.kode === kode)) {
+      setGavekortFejl("Gavekortet er allerede tilføjet.");
+      return;
+    }
+    setGavekortTjekker(true);
+    try {
+      const res = await fetch("/api/gavekort/tjek", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gavekortet kunne ikke bruges.");
+      setGavekort((prev) => [...prev, { kode: data.kode, saldoKr: data.saldoKr }]);
+      setGavekortKode("");
+    } catch (e) {
+      setGavekortFejl(e instanceof Error ? e.message : "Gavekortet kunne ikke bruges.");
+    } finally {
+      setGavekortTjekker(false);
+    }
+  }
+
   // Hvor mange billetter har kunden allerede valgt i hver priskategori? Flere
   // billettyper kan trække fra samme kategori, så de lægges sammen her.
   const valgtPrKategori = useMemo(() => {
@@ -708,6 +758,10 @@ export default function BookingClient({
       );
       return;
     }
+    if (!gavekortFordeling.ok) {
+      setError(gavekortFordeling.besked);
+      return;
+    }
     setSubmitting(true);
     try {
       const showLabel = `${formatShortDate(selectedShow.date)} kl. ${selectedShow.time}`;
@@ -735,6 +789,7 @@ export default function BookingClient({
           showId: selectedShow.id,
           acceptTerms: acceptedTerms,
           matching: wantsMatching ? { wantsMatching, ...matching } : undefined,
+          ...(gavekort.length > 0 ? { gavekort: gavekort.map((g) => g.kode) } : {}),
           // Sættes kun, når kunden har valgt "Bestil alligevel".
           ...(bekraeftDobbeltbooking ? { bekraeftDobbeltbooking: true } : {}),
         }),
@@ -752,11 +807,41 @@ export default function BookingClient({
         if (data?.tilbage) setTilbage(data.tilbage);
         throw new Error(data.error || "Noget gik galt");
       }
+      // Gavekortene dækkede hele købet: ingen betaling hos Viva.
+      if (data?.betaltMedGavekort) {
+        setBetaltMedGavekort({ bookingNo: data.bookingNo, restKr: data.restPaaKortKr ?? 0 });
+        setSubmitting(false);
+        window.scrollTo({ top: 0 });
+        return;
+      }
       window.location.href = data.url;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Noget gik galt");
       setSubmitting(false);
     }
+  }
+
+  if (betaltMedGavekort) {
+    return (
+      <div className="page">
+        <div className="confirmation ticket-edge">
+          <div className="eyebrow" style={{ color: "var(--bh-gold)" }}>
+            Betalt med gavekort
+          </div>
+          <h2 style={{ color: "var(--bh-cream)", marginTop: 8 }}>Tak for din booking!</h2>
+          <p className="mono">{betaltMedGavekort.bookingNo}</p>
+          <p style={{ opacity: 0.85 }}>
+            Hele beløbet er betalt med gavekort. Din billet er sendt på e-mail.
+          </p>
+          {betaltMedGavekort.restKr > 0 && (
+            <p style={{ opacity: 0.85 }}>
+              Der er {betaltMedGavekort.restKr} kr. tilbage på dit gavekort. Det kan
+              bruges i baren under forestillingen.
+            </p>
+          )}
+        </div>
+      </div>
+    );
   }
 
   if (!selectedShow) {
@@ -1211,6 +1296,78 @@ export default function BookingClient({
       </div>
 
       <div className="section">
+        <div className="section-title">Gavekort</div>
+        <p className="book-helper" style={{ marginTop: 0 }}>
+          Har du et gavekort til Bakkens Hvile, kan du trække det fra her. Du kan
+          bruge flere gavekort i samme køb.
+        </p>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="gavekort-kode">Gavekortets kode</label>
+            <input
+              id="gavekort-kode"
+              type="text"
+              autoComplete="off"
+              value={gavekortKode}
+              onChange={(e) => setGavekortKode(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  tilfoejGavekort();
+                }
+              }}
+            />
+          </div>
+          <div className="field" style={{ alignSelf: "end" }}>
+            <button
+              type="button"
+              className="submit-btn"
+              onClick={tilfoejGavekort}
+              disabled={gavekortTjekker || !gavekortKode.trim()}
+            >
+              {gavekortTjekker ? "Tjekker..." : "Brug gavekort"}
+            </button>
+          </div>
+        </div>
+        {gavekortFejl && (
+          <p role="alert" className="book-helper" style={{ color: "var(--bh-gold)" }}>
+            {gavekortFejl}
+          </p>
+        )}
+        {gavekort.length > 0 && (
+          <ul style={{ listStyle: "none", padding: 0, margin: "12px 0 0" }}>
+            {gavekort.map((g) => (
+              <li
+                key={g.kode}
+                style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0" }}
+              >
+                <span>
+                  {g.kode} ({g.saldoKr} kr.)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setGavekort((prev) => prev.filter((x) => x.kode !== g.kode))}
+                  style={{ background: "none", border: "none", color: "inherit", textDecoration: "underline", cursor: "pointer" }}
+                >
+                  Fjern
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!gavekortFordeling.ok && (
+          <p role="alert" className="book-helper" style={{ color: "var(--bh-gold)" }}>
+            {gavekortFordeling.besked}
+          </p>
+        )}
+        {gavekortFordeling.ok && gavekortFordeling.restPaaKortOre > 0 && (
+          <p className="book-helper" style={{ color: "var(--bh-gold)" }}>
+            {restTekst(gavekortFordeling.restPaaKortOre)}
+          </p>
+        )}
+      </div>
+
+      <div className="section">
         <label className="terms-accept">
           <input
             type="checkbox"
@@ -1245,7 +1402,21 @@ export default function BookingClient({
               </div>
             </>
           )}
-          <div className="summary-total">{kr(total)}</div>
+          {gavekortFordeling.ok && gavekortFordeling.gavekortOre > 0 && (
+            <>
+              <div className="summary-line">
+                <span>I alt</span>
+                <span>{kr(total)}</span>
+              </div>
+              <div className="summary-discount">
+                <span>Gavekort</span>
+                <span className="summary-discount-amount">
+                  −{kr(Math.round(gavekortFordeling.gavekortOre / 100))}
+                </span>
+              </div>
+            </>
+          )}
+          <div className="summary-total">{kr(tilBetaling)}</div>
           <div className="summary-count">
             {totalTickets} billet{totalTickets === 1 ? "" : "ter"}
           </div>
@@ -1255,7 +1426,11 @@ export default function BookingClient({
           onClick={() => submit(false)}
           disabled={submitting || !acceptedTerms}
         >
-          {submitting ? "Sender..." : "Gå til betaling"}
+          {submitting
+            ? "Sender..."
+            : gavekort.length > 0 && tilBetaling === 0
+            ? "Bestil med gavekort"
+            : "Gå til betaling"}
         </button>
         {dobbeltAdvarsel && (
           <div

@@ -56,6 +56,8 @@ export interface Salg {
   varer: TicketLineItem[];
   /** Onlinerabat på drikkevarer i øre. */
   rabatOre: number;
+  /** Kun billetkøb: den del, der er betalt med gavekort. totalOre er hele købet. */
+  gavekortOre?: number;
   /** Kun billetkøb: forestilling og pladser, hvis de kunne hentes. */
   forestilling?: Forestilling | null;
   /** Kundens adresse fra Airtable, hvis den er oplyst. */
@@ -98,13 +100,16 @@ export function salgFraBillet(
     .filter((l) => l.kind === "addon")
     .reduce((s, l) => s + l.amountSubtotalOre, 0);
   const drikkevarerOre = kendt ? Math.max(0, drinksBrutto - p.discountOre) : null;
+  const gavekortOre = p.giftCardOre ?? 0;
+  const totalOre = p.expectedTotalOre + gavekortOre;
   return {
     type: "Billetkøb",
     reference: p.bookingNo,
     kundeNavn: p.customerName,
     kundeEmail: p.customerEmail,
-    totalOre: p.expectedTotalOre,
-    billetterOre: drikkevarerOre === null ? null : p.expectedTotalOre - drikkevarerOre,
+    totalOre,
+    gavekortOre,
+    billetterOre: drikkevarerOre === null ? null : totalOre - drikkevarerOre,
     drikkevarerOre,
     konto: "Billetkontoen",
     varer: p.lineItems,
@@ -226,6 +231,10 @@ ${infoTabel([
       fordeling.push(["Billetter og drikkevarer", kr(s.totalOre)]);
     }
   }
+  if (s.gavekortOre && s.gavekortOre > 0) {
+    fordeling.push(["Betalt med gavekort", kr(s.gavekortOre)]);
+    fordeling.push(["Betalt hos Viva", kr(s.totalOre - s.gavekortOre)]);
+  }
   fordeling.push(["Afregnes til", s.konto]);
 
   const drinksNote =
@@ -257,7 +266,13 @@ ${mellemoverskrift("Afregning")}
 ${infoTabel(fordeling)}
 
       <p style="margin:26px 0 0;font-family:${SKRIFT};font-size:15px;line-height:24px;color:${FARVER.blaek};">${escapeHtml(
-    `Betalingen er gennemført hos Viva.${drinksNote}`
+    s.gavekortOre && s.gavekortOre > 0
+      ? `${
+          s.gavekortOre >= s.totalOre
+            ? "Hele købet er betalt med gavekort."
+            : "Betalingen er gennemført hos Viva, og en del er betalt med gavekort."
+        }${drinksNote} Annulleres bookingen, sættes gavekortets beløb ikke automatisk tilbage. Det skal gøres i hånden.`
+      : `Betalingen er gennemført hos Viva.${drinksNote}`
   )}</p>`;
 
   return {

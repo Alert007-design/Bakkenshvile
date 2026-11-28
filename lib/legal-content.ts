@@ -132,7 +132,7 @@ export const HANDELSBETINGELSER: LegalDoc = {
         },
         {
           type: "p",
-          text: "Et gavekort er gyldigt i 3 år fra købsdatoen. Det indløses ved at kontakte Bakkens Hvile på kontor@bakkenshvile.dk med koden eller ved at vise koden ved ankomst. Gavekortet kan ikke ombyttes til kontanter.",
+          text: "Et gavekort er gyldigt i 3 år fra købsdatoen. Det kan bruges, når man køber billetter og drikkevarer på hjemmesiden, og flere gavekort kan bruges i samme køb. Et gavekort kan kun bruges én gang på hjemmesiden. Er der et restbeløb, kan det derefter bruges i baren under forestillingen. Gavekortet kan også indløses ved at kontakte Bakkens Hvile på kontor@bakkenshvile.dk med koden. Gavekortet kan ikke ombyttes til kontanter.",
         },
       ],
     },

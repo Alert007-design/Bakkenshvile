@@ -218,3 +218,26 @@ describe("vivaSourceCode('drinks')", () => {
     expect(vivaSourceCode("drinks")).toBe("6238");
   });
 });
+
+describe("salgsmail med gavekort", () => {
+  it("viser hele købet som total og fordelingen mellem gavekort og Viva", () => {
+    const s = salgFraBillet(billet({ expectedTotalOre: 69600, giftCardOre: 40000 }));
+    expect(s.totalOre).toBe(109600);
+    expect(s.gavekortOre).toBe(40000);
+    const { html } = salgsmail(s);
+    expect(html).toContain("Betalt med gavekort");
+    expect(html).toContain("Betalt hos Viva");
+    expect(html).toContain("sættes gavekortets beløb ikke automatisk tilbage");
+  });
+
+  it("hele købet betalt med gavekort", () => {
+    const { html } = salgsmail(salgFraBillet(billet({ expectedTotalOre: 0, giftCardOre: 109600 })));
+    expect(html).toContain("Hele købet er betalt med gavekort.");
+  });
+
+  it("uden gavekort er mailen som før", () => {
+    const { html } = salgsmail(salgFraBillet(billet()));
+    expect(html).not.toContain("gavekort");
+    expect(html).toContain("Betalingen er gennemført hos Viva.");
+  });
+});

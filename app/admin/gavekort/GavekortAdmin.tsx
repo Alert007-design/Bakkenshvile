@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { GiftCardRow } from "@/lib/gift-cards";
+import type { GavekortBrug } from "@/lib/gavekort-brug";
 
 // Personale-oversigt: søg, se status og markér et betalt gavekort som brugt.
 // Muterende kald sender csrf i x-csrf-token-headeren (serveren kræver det).
@@ -40,9 +41,12 @@ const cellStyle: React.CSSProperties = {
 
 export default function GavekortAdmin({
   initialCards,
+  brug = {},
   csrf,
 }: {
   initialCards: GiftCardRow[];
+  /** Brug på hjemmesiden pr. kode (holdte og endelige fradrag). */
+  brug?: Record<string, GavekortBrug[]>;
   csrf: string;
 }) {
   const [cards, setCards] = useState<GiftCardRow[]>(initialCards);
@@ -92,8 +96,9 @@ export default function GavekortAdmin({
     <div className="page" style={{ padding: 24, maxWidth: 1000, margin: "0 auto" }}>
       <h1 style={{ fontSize: 24, marginBottom: 8 }}>Gavekort</h1>
       <p style={{ fontSize: 14, color: "#555", marginBottom: 16 }}>
-        Indløsning i fase 1 er manuel: find gavekortet på koden, og markér det som
-        brugt, når det indløses.
+        Gavekort kan bruges én gang ved billetkøb på hjemmesiden. Et restbeløb kan
+        derefter kun bruges i baren: find gavekortet på koden, og markér det som
+        brugt, når resten er indløst.
       </p>
 
       <input
@@ -142,7 +147,25 @@ export default function GavekortAdmin({
             {filtered.map((card) => (
               <tr key={card.paymentRef}>
                 <td style={{ ...cellStyle, fontFamily: "monospace" }}>{card.code ?? "—"}</td>
-                <td style={cellStyle}>{kr(card.amountOre)}</td>
+                <td style={cellStyle}>
+                  {kr(card.amountOre)}
+                  {(brug[card.code ?? ""] ?? []).map((b) => (
+                    <div key={`${b.bookingNo}-${b.createdAt}`} style={{ fontSize: 12, color: "#555" }}>
+                      {b.status === "used" ? "Brugt" : "Holdt"} på hjemmesiden: {kr(b.amountOre)} ({b.bookingNo})
+                    </div>
+                  ))}
+                  {card.status === "paid" && (brug[card.code ?? ""] ?? []).some((b) => b.status === "used") && (
+                    <div style={{ fontSize: 12, fontWeight: 700 }}>
+                      Rest til baren:{" "}
+                      {kr(
+                        card.amountOre -
+                          (brug[card.code ?? ""] ?? [])
+                            .filter((b) => b.status === "used")
+                            .reduce((sum, b) => sum + b.amountOre, 0)
+                      )}
+                    </div>
+                  )}
+                </td>
                 <td style={cellStyle}>{statusLabel(card)}</td>
                 <td style={cellStyle}>{card.recipientEmail}</td>
                 <td style={cellStyle}>{daDate(card.expiresAt)}</td>
