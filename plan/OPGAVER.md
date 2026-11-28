@@ -1,14 +1,8 @@
-# Opgaver: gavekort i billetkøbet
+# Opgaver – opret forestillinger
 
-- [x] 1. Migration 011 (gift_card_redemptions, ticket_payments.gift_card_ore). Ejeren kører den.
-- [x] 2. lib/gift-cards.ts: restbeløb, hold, gør endeligt, frigiv – med tests (pglite).
-- [x] 3. lib/ticket-checkout.ts: fradrag i prisberegningen – med tests.
-- [x] 4. /api/gavekort/tjek med grænse for forkerte forsøg – med tests.
-- [x] 5. Fælles fuldførelse af betalt billetkøb flyttet til lib/ – eksisterende tests skal stadig bestå.
-- [x] 6. /api/checkout: fradrag, hold og køb uden Viva – med tests.
-- [x] 7. Webhook: gør endeligt / frigiv – med tests.
-- [x] 8. Mails: linjen "Betalt med gavekort" – med tests.
-- [x] 9. Feltet på /book.
-- [x] 10. /admin/gavekort: restbeløb og brug.
-- [x] 11. Tekster på /gavekort og i handelsbetingelserne.
-- [ ] 12. Alle tests, typecheck, lint og build. Pull request. Flettes først efter ejerens ja.
+- [x] 1. Tests for validering (dato, tid, prisgruppe, dublet) – skal fejle
+- [x] 2. lib/forestilling-opret.ts: ren validering og opbygning af Airtable-rækken
+- [x] 3. API: /api/admin/forestillinger (GET liste, POST opret, POST skift til salg/lukket)
+- [x] 4. Siden /admin/forestillinger + link i admin-menuen
+- [x] 5. /admin/selskab kan åbnes med en valgt dato (?show=)
+- [x] 6. Typecheck, lint, build, tests, pull request

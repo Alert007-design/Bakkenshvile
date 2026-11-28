@@ -293,6 +293,9 @@ export default function AdminClient({
         <a href="/admin/kapacitet" style={{ color: "#0d3b2e", fontWeight: 600 }}>
           Ret antal billetter
         </a>
+        <a href="/admin/forestillinger" style={{ color: "#0d3b2e", fontWeight: 600 }}>
+          Forestillinger
+        </a>
         <a href="/admin/selskab" style={{ color: "#0d3b2e", fontWeight: 600 }}>
           Store selskaber
         </a>

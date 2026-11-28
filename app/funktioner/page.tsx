@@ -79,6 +79,12 @@ export default function FunktionerPage() {
       status: "aktiv",
     },
     {
+      href: "/admin/forestillinger",
+      title: "Forestillinger",
+      desc: "Opret en ny forestilling – til salg på siden eller som lukket arrangement for et selskab – og skift en forestilling mellem til salg og lukket.",
+      status: "aktiv",
+    },
+    {
       href: "/admin/selskab",
       title: "Store selskaber",
       desc: "Reservér billetter til et selskab med en sidste betalingsfrist. Kunden får et link til betaling, påmindelse tre dage før fristen, og ubetalte reservationer kan annulleres automatisk.",

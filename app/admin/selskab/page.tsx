@@ -12,7 +12,11 @@ export const metadata = { robots: { index: false, follow: false } };
 
 // Personalets side til store selskaber med betalingsfrist. Bag den fælles
 // login-session (middleware håndhæver den også).
-export default async function SelskabPage() {
+export default async function SelskabPage({
+  searchParams,
+}: {
+  searchParams?: { show?: string };
+}) {
   let session = null;
   try {
     session = verifyStaffSession(cookies().get(STAFF_COOKIE_NAME)?.value);
@@ -22,13 +26,15 @@ export default async function SelskabPage() {
   if (!session) redirect("/login?next=/admin/selskab");
 
   const [shows, ticketTypeRecords] = await Promise.all([
-    listShowDates(),
+    // Frisk liste, så en forestilling oprettet lige før kan vælges.
+    listShowDates({ ttlMs: 0 }),
     listRecords(TABLES.ticketTypes),
   ]);
   return (
     <SelskabClient
       csrf={session.csrf}
       idag={danishToday()}
+      forvalgtShow={typeof searchParams?.show === "string" ? searchParams.show : undefined}
       shows={shows.map((s) => ({
         id: s.id,
         title: s.title,
