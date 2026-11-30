@@ -219,6 +219,23 @@ describe("billetmail", () => {
     );
   });
 
+  it("skriver direkte på selve billetten, at den ikke kan refunderes", () => {
+    const linje = "Billetten kan ikke byttes eller refunderes, men den kan overdrages til en anden.";
+    const html = billet();
+    // Linjen skal stå inde i billetten, dvs. før "Din bestilling".
+    expect(html).toContain(linje);
+    expect(html.indexOf(linje)).toBeLessThan(html.indexOf("Din bestilling"));
+  });
+
+  it("har også linjen på billetten, når reservationen er flyttet", () => {
+    const html = billet({
+      flytning: { fraTekst: "lørdag den 1. maj 2027", ekstraHtml: "" },
+    });
+    expect(html).toContain(
+      "Billetten kan ikke byttes eller refunderes, men den kan overdrages til en anden."
+    );
+  });
+
   it("tåler en booking uden dato og uden navn", () => {
     const html = billet({ customerName: "", showDateIso: "", showTime: "" });
     expect(html).toContain("BH-31608747");

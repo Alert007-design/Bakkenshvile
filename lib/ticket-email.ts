@@ -277,6 +277,9 @@ ${billetFelt("Pladser", pladserTekst(seats))}
             </tr>
             <tr>
               <td valign="middle" style="padding-top:6px;font-family:${SKRIFT};font-size:14px;font-style:italic;line-height:20px;color:${FARVER.daempet};">Medbring billetten, når du kommer. Det er fint at vise den på mobilen.</td>
+            </tr>
+            <tr>
+              <td valign="middle" style="padding-top:6px;font-family:${SKRIFT};font-size:14px;font-weight:bold;line-height:20px;color:${FARVER.groen};">Billetten kan ikke byttes eller refunderes, men den kan overdrages til en anden.</td>
             </tr></table>
           </td>
         </tr>
