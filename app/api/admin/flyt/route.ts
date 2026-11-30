@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   cachedListRecords,
+  listRecords,
   getRecord,
   updateRecord,
   TABLES,
@@ -146,6 +147,14 @@ export async function POST(req: NextRequest) {
         hentKunde: (id) => hent(TABLES.customers, id),
         hentShow: getShowDate,
         hentBilletTyper,
+        // Friske tal, så to flytninger lige efter hinanden ikke får samme nummer.
+        hentGaestenumre: async (id) => {
+          const alle = await listRecords(TABLES.bookings, { fresh: true });
+          return alle
+            .filter((b) => (b.fields[FIELDS.booking.show] as string[] | undefined)?.includes(id))
+            .map((b) => b.fields[FIELDS.booking.gaestenummer])
+            .filter((n): n is number => typeof n === "number");
+        },
         opdaterBooking: async (id, felter) => {
           await updateRecord(TABLES.bookings, id, felter);
         },

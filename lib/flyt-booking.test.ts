@@ -70,6 +70,8 @@ function lavDeps(
   const betalinger: CreatePaymentInput[] = [];
   const mails: { to: string; subject: string; html: string }[] = [];
   const logs: string[] = [];
+  const opdaterteIds: string[] = [];
+  const hentetNumreFor: string[] = [];
   const shows = [FRA, SAMME, DYR, BILLIG, FULD, FORTID];
   const deps: FlytDeps = {
     db,
@@ -97,7 +99,12 @@ function lavDeps(
     }),
     hentShow: async (id) => shows.find((s) => s.id === id) ?? null,
     hentBilletTyper: async () => TYPER,
-    opdaterBooking: async (_id, felter) => {
+    hentGaestenumre: async (showId) => {
+      hentetNumreFor.push(showId);
+      return [3, 9, 5];
+    },
+    opdaterBooking: async (id, felter) => {
+      opdaterteIds.push(id);
       opdateringer.push(felter);
     },
     opretBetaling: async (input) => {
@@ -115,7 +122,7 @@ function lavDeps(
     },
     ...over,
   };
-  return { deps, opdateringer, betalinger, mails, logs };
+  return { deps, opdateringer, opdaterteIds, hentetNumreFor, betalinger, mails, logs };
 }
 
 beforeAll(async () => {
@@ -188,10 +195,10 @@ describe("flytBooking – samme pris", () => {
     const f = opdateringer[0];
     expect(f[FIELDS.booking.show]).toEqual([SAMME.id]);
     expect(f[FIELDS.booking.tableNumber]).toBe("");
-    expect(f[FIELDS.booking.gaestenummer]).toBeNull();
+    expect(f[FIELDS.booking.gaestenummer]).toBe(10);
     expect(f[FIELDS.booking.varselSent]).toBe(false);
     expect(String(f[FIELDS.booking.specialRequests])).toBe(
-      "Show: 20. maj — Vegetar | Flyttet fra 20-05-2027 kl. 19.30 til 21-05-2027 kl. 19.30 af personale 11-11-2026 kl. 20.15"
+      "Show: 20. maj — Vegetar | Flyttet fra 20-05-2027 kl. 19.30, hvor den havde reservation nr. 7 (flyttet af personale 11-11-2026 kl. 20.15)"
     );
 
     expect(betalinger).toHaveLength(0);
@@ -200,6 +207,53 @@ describe("flytBooking – samme pris", () => {
     expect(mails[0].subject).toContain("BH-K7M2Q9XR");
     expect(mails[0].html).toContain("Din reservation er flyttet");
     expect(mails[0].html).toContain("21.");
+  });
+});
+
+describe("flytBooking – reservationsnummer", () => {
+  it("giver det næste ledige nummer på den nye dag og rører ingen andre bookinger", async () => {
+    const { deps, opdaterteIds, hentetNumreFor } = lavDeps();
+    const svar = await flytBooking(deps, BOOKING, SAMME.id);
+    expect(svar.ok).toBe(true);
+    expect(hentetNumreFor).toEqual([SAMME.id]);
+    expect(opdaterteIds).toEqual([BOOKING]);
+  });
+
+  it("får nr. 1 på en dag uden numre", async () => {
+    const { deps, opdateringer } = lavDeps({}, { hentGaestenumre: async () => [] });
+    await flytBooking(deps, BOOKING, SAMME.id);
+    expect(opdateringer[0][FIELDS.booking.gaestenummer]).toBe(1);
+  });
+
+  it("skriver ikke et gammelt nummer i noten, hvis bookingen ikke havde ét", async () => {
+    const { deps, opdateringer } = lavDeps({ [FIELDS.booking.gaestenummer]: null });
+    await flytBooking(deps, BOOKING, SAMME.id);
+    expect(String(opdateringer[0][FIELDS.booking.specialRequests])).toBe(
+      "Show: 20. maj — Vegetar | Flyttet fra 20-05-2027 kl. 19.30 (flyttet af personale 11-11-2026 kl. 20.15)"
+    );
+  });
+
+  it("flytter alligevel, hvis numrene ikke kan hentes, og siger det til personalet", async () => {
+    const { deps, opdateringer, logs } = lavDeps(
+      {},
+      {
+        hentGaestenumre: async () => {
+          throw new Error("Airtable nede");
+        },
+      }
+    );
+    const svar = await flytBooking(deps, BOOKING, SAMME.id);
+    expect(svar.ok).toBe(true);
+    expect(opdateringer[0][FIELDS.booking.gaestenummer]).toBeNull();
+    expect(String(opdateringer[0][FIELDS.booking.specialRequests])).toContain("reservation nr. 7");
+    if (svar.ok) expect(svar.advarsler.join(" ")).toMatch(/reservationsnummer/i);
+    expect(logs.join(" ")).toMatch(/reservationsnumrene/i);
+  });
+
+  it("henter ikke numre, når flytningen afvises", async () => {
+    const { deps, hentetNumreFor } = lavDeps();
+    await flytBooking(deps, BOOKING, FULD.id);
+    expect(hentetNumreFor).toEqual([]);
   });
 });
 
