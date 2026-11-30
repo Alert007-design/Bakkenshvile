@@ -14,6 +14,7 @@ import { getShowDate } from "@/lib/events";
 import { byggOversigt, kapaciteterFor, kategoriFraAirtable } from "@/lib/kapacitet";
 import { delEfterBetaling, tildelGaestenumre, type NummerBooking } from "@/lib/gaesteliste";
 import { udenAnnullerede } from "@/lib/annuller-booking";
+import { kontrollerBordtekst } from "@/lib/bordplacering";
 import {
   EKSTRA_STATUS_AFVENTER,
   EKSTRA_STATUS_UDLOEBET,
@@ -206,8 +207,13 @@ export async function PATCH(req: NextRequest) {
   if (!bookingId) {
     return NextResponse.json({ error: "bookingId mangler" }, { status: 400 });
   }
+  const tekst = typeof tableNumber === "string" ? tableNumber.trim() : "";
+  const fejl = kontrollerBordtekst(tekst);
+  if (fejl) {
+    return NextResponse.json({ error: fejl }, { status: 400 });
+  }
   await updateRecord(TABLES.bookings, bookingId, {
-    [FIELDS.booking.tableNumber]: tableNumber || "",
+    [FIELDS.booking.tableNumber]: tekst,
   });
   return NextResponse.json({ ok: true });
 }

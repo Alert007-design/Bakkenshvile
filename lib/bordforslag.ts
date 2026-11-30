@@ -16,8 +16,13 @@
 //  - Borde tildeles med salens rigtige numre (lib/tables.ts) inden for den
 //    del af salen, billetkategorien hører til: A+ forrest = række 1-3,
 //    A+ bagerst = række 4-6, A = række 7-9, B = række 10 og bord 94.
+//  - Reservationer, personalet selv har placeret (30-11-2026), er faste:
+//    forslaget flytter dem ikke, og deres pladser er optaget. Er der ledige
+//    pladser ved et manuelt bord, kan forslaget sætte et selskab ved den
+//    ledige side, men aldrig over 5 ved bordet.
 
-import { TABLES, type TableDef } from "@/lib/tables";
+import { TABLES, getTable, type TableDef } from "@/lib/tables";
+import type { Side } from "@/lib/bordplacering";
 
 export const MAKS_PR_BORD = 5;
 
@@ -38,7 +43,24 @@ export interface BordIForslag<R extends ForslagBooking> {
   label: string;
   category: string;
   /** Hvem sidder her, og hvor mange fra hvert selskab. */
-  pladser: { row: R; antal: number }[];
+  pladser: Plads<R>[];
+}
+
+export interface Plads<R> {
+  row: R;
+  antal: number;
+  /** Placeret i hånden af personalet; forslaget rører den ikke. */
+  fast?: boolean;
+  /** Side ved bordet; kun sat ved borde, hvor nogen er placeret i hånden. */
+  side?: Side | null;
+}
+
+/** En reservation, personalet selv har placeret ved et bord. */
+export interface FastPlads<R> {
+  bord: number;
+  side: Side | null;
+  antal: number;
+  row: R;
 }
 
 function normalize(s: string): string {
@@ -98,11 +120,38 @@ export function raekkerFor(kategori: string): ((t: TableDef) => boolean) | null 
  * rækkefølge, salen skal fyldes (dyreste først).
  */
 export function lavBordforslag<R extends ForslagBooking>(
-  grupper: [string, R[]][]
+  grupper: [string, R[]][],
+  faste: FastPlads<R>[] = []
 ): BordIForslag<R>[] {
   const brugt = new Set<number>();
   let ekstra = 0;
   const resultat: BordIForslag<R>[] = [];
+
+  // Borde med manuelle placeringer står fast fra start.
+  const manuelle = new Map<number, BordIForslag<R>>();
+  for (const f of faste) {
+    brugt.add(f.bord);
+    let bord = manuelle.get(f.bord);
+    if (!bord) {
+      bord = { table: f.bord, label: `Bord ${f.bord}`, category: "Placeret i hånden", pladser: [] };
+      manuelle.set(f.bord, bord);
+      resultat.push(bord);
+    }
+    bord.pladser.push({ row: f.row, antal: f.antal, fast: true, side: f.side });
+  }
+
+  // Den side, et nyt selskab skal sidde ved et manuelt bord.
+  function ledigSide(b: BordIForslag<R>): Side | null {
+    const sider = new Set(b.pladser.filter((p) => p.fast).map((p) => p.side ?? null));
+    if (sider.size === 1 && sider.has("H")) return "V";
+    if (sider.size === 1 && sider.has("V")) return "H";
+    return null;
+  }
+
+  function saet(b: BordIForslag<R>, r: R, antal: number) {
+    if (b.table !== null && manuelle.has(b.table)) b.pladser.push({ row: r, antal, side: ledigSide(b) });
+    else b.pladser.push({ row: r, antal });
+  }
 
   // Næste ledige bord i kategoriens del af salen. Findes der ingen, bruges et
   // ledigt bord hvor som helst; er salen fuld, laves et "ekstra bord".
@@ -166,7 +215,12 @@ export function lavBordforslag<R extends ForslagBooking>(
     const enlige = aktive.filter((r) => r.ticketCount === 1);
     const par = aktive.filter((r) => r.ticketCount === 2);
     const tre = aktive.filter((r) => r.ticketCount === 3);
-    const aabne: BordIForslag<R>[] = [];
+    // Manuelle borde i kategoriens del af salen med ledige pladser.
+    const del = raekkerFor(kategori);
+    const aabne: BordIForslag<R>[] = Array.from(manuelle.values()).filter((b) => {
+      const t = b.table !== null ? getTable(b.table) : null;
+      return t !== null && (!del || del(t)) && optaget(b) < MAKS_PR_BORD;
+    });
 
     // 1. Store selskaber først, så de får borde ved siden af hinanden.
     //    Resten af selskabet ved nabobordet er et åbent bord, andre kan
@@ -185,7 +239,7 @@ export function lavBordforslag<R extends ForslagBooking>(
       if (optaget(b) !== 1) continue;
       const ved = b.pladser.map((p) => p.row);
       const gaest = taBedste(par, ved) ?? taBedste(tre, ved);
-      if (gaest) b.pladser.push({ row: gaest, antal: gaest.ticketCount });
+      if (gaest) saet(b, gaest, gaest.ticketCount);
     }
 
     // 3. Enlige: ved et bord med et par (højst 3 enlige), ellers med et
@@ -242,7 +296,7 @@ export function lavBordforslag<R extends ForslagBooking>(
         aabne.push(bedst);
         resultat.push(bedst);
       }
-      bedst.pladser.push({ row: r, antal: r.ticketCount });
+      saet(bedst, r, r.ticketCount);
     }
   }
   return resultat;
@@ -255,8 +309,9 @@ export function bordTekstPrBooking<R extends ForslagBooking>(
   const m = new Map<string, string[]>();
   for (const b of forslag) {
     for (const p of b.pladser) {
+      if (p.fast) continue;
       const liste = m.get(p.row.id) ?? [];
-      liste.push(b.table === null ? b.label : String(b.table));
+      liste.push(b.table === null ? b.label : `${b.table}${p.side ?? ""}`);
       m.set(p.row.id, liste);
     }
   }
