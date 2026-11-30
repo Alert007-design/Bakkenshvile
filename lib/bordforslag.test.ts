@@ -126,3 +126,63 @@ describe("lavBordforslag", () => {
     expect(tekst.get("e1")).toBe(tekst.get("e2"));
   });
 });
+
+describe("lavBordforslag med manuelle placeringer", () => {
+  it("rører ikke de faste og bruger ikke et fuldt manuelt bord", () => {
+    const fast = b("fast", 5);
+    const f = lavBordforslag([[FORREST, [b("a", 4)]]], [{ bord: 11, side: null, antal: 5, row: fast }]);
+    const bord11 = f.find((x) => x.table === 11)!;
+    expect(bord11.pladser).toEqual([{ row: fast, antal: 5, fast: true, side: null }]);
+    const a = f.find((x) => x.pladser.some((p) => p.row.id === "a"))!;
+    expect(a.table).not.toBe(11);
+    expect(bordTekstPrBooking(f).has("fast")).toBe(false);
+  });
+
+  it("sætter et lille selskab ved den ledige side af et manuelt bord", () => {
+    const fast = b("fast", 2);
+    const f = lavBordforslag([[FORREST, [b("tre", 3)]]], [{ bord: 12, side: "H", antal: 2, row: fast }]);
+    const bord12 = f.find((x) => x.table === 12)!;
+    expect(bord12.pladser.map((p) => p.row.id)).toEqual(["fast", "tre"]);
+    expect(bordTekstPrBooking(f).get("tre")).toBe("12V");
+  });
+
+  it("går aldrig over 5 ved et manuelt bord", () => {
+    const fast = b("fast", 3);
+    const f = lavBordforslag([[FORREST, [b("tre", 3)]]], [{ bord: 12, side: "H", antal: 3, row: fast }]);
+    for (const bord of f) {
+      expect(bord.pladser.reduce((s, p) => s + p.antal, 0)).toBeLessThanOrEqual(MAKS_PR_BORD);
+    }
+    expect(bordTekstPrBooking(f).get("tre")).not.toMatch(/^12/);
+  });
+
+  it("lader et manuelt bord over 5 være, som personalet har sat det", () => {
+    const fast = b("fast", 6);
+    const f = lavBordforslag([[FORREST, [b("en", 1)]]], [{ bord: 11, side: null, antal: 6, row: fast }]);
+    expect(f.find((x) => x.table === 11)!.pladser).toHaveLength(1);
+  });
+
+  it("vælger det manuelle bord, hvor matchsvarene passer bedst", () => {
+    const ung = b("ung", 2, { wantsMatching: true, ageGroup: "20-30", location: "Odense" });
+    const gammel = b("gammel", 2, { wantsMatching: true, ageGroup: "60+", location: "Aalborg" });
+    const ny = b("ny", 2, { wantsMatching: true, ageGroup: "60+", location: "Aalborg" });
+    const f = lavBordforslag(
+      [[FORREST, [ny]]],
+      [
+        { bord: 11, side: "H", antal: 2, row: ung },
+        { bord: 12, side: "H", antal: 2, row: gammel },
+      ]
+    );
+    expect(bordTekstPrBooking(f).get("ny")).toBe("12V");
+  });
+
+  it("bruger ikke et manuelt bord i en anden del af salen", () => {
+    const fast = b("fast", 2);
+    const f = lavBordforslag([["B", [b("to", 2)]]], [{ bord: 11, side: "H", antal: 2, row: fast }]);
+    expect(bordTekstPrBooking(f).get("to")).not.toMatch(/^11/);
+  });
+
+  it("uden manuelle placeringer er forslaget som før", () => {
+    const rows = [b("a", 4), b("b", 3), b("c", 2), b("d", 1), b("e", 6)];
+    expect(lavBordforslag([[FORREST, rows]], [])).toEqual(lavBordforslag([[FORREST, rows]]));
+  });
+});
