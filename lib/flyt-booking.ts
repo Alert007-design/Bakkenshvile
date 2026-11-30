@@ -3,9 +3,12 @@
 // Rækkefølge og hvad der sker, hvis noget fejler:
 //  1) Tjek booking, forestillinger og prisforskel. Fejl her ændrer intet.
 //  2) Flyt pladserne i pladsbogen i ét greb. Mangler der plads, sker intet.
-//  3) Ret bookingen i Airtable (ny forestilling, bordnummer og gæstenummer
-//     nulstilles, påmindelsen sættes til at gå ud igen, note). Fejler det,
-//     føres pladserne tilbage, og intet er ændret.
+//  3) Ret bookingen i Airtable (ny forestilling, bordnummer nulstilles,
+//     påmindelsen sættes til at gå ud igen, note). Bookingen får straks et
+//     nyt reservationsnummer på den nye dag: det højeste nummer dér plus én,
+//     som en ny bestilling. Ingen andre bookinger røres, hverken på den gamle
+//     eller den nye dag. Noten fortæller, hvilket nummer den havde på den
+//     gamle dag. Fejler det, føres pladserne tilbage, og intet er ændret.
 //  4) Prisforskel: er den nye dato dyrere, oprettes en betaling af forskellen
 //     i Viva (flow "prisforskel"). Er den billigere, udstedes en tilgodeseddel
 //     som et betalt gavekort, der gælder på forestillingsdagen. Fejler det,
@@ -40,6 +43,8 @@ export interface FlytDeps {
   hentKunde(id: string): Promise<Post | null>;
   hentShow(id: string): Promise<ShowDate | null>;
   hentBilletTyper(): Promise<TicketTypeDef[]>;
+  /** Reservationsnumrene (gæstenumrene), der allerede er givet på en forestilling. */
+  hentGaestenumre(showId: string): Promise<number[]>;
   opdaterBooking(id: string, felter: Record<string, unknown>): Promise<void>;
   opretBetaling(input: CreatePaymentInput): Promise<CreatePaymentResult>;
   sendMail(m: { to: string; subject: string; html: string }): Promise<void>;
@@ -164,6 +169,13 @@ function findType(
     if (t) return t;
   }
   return kandidater.length === 1 ? kandidater[0] : null;
+}
+
+/** Det næste reservationsnummer på en dag: det højeste givne plus én. */
+export function naesteGaestenummer(givne: number[]): number {
+  let hoejeste = 0;
+  for (const n of givne) if (Number.isFinite(n) && n > hoejeste) hoejeste = n;
+  return Math.floor(hoejeste) + 1;
 }
 
 export type Prisforskel =
@@ -301,17 +313,30 @@ export async function flytBooking(
     };
   }
 
+  const advarsler: string[] = [];
+  const gammeltNummer = f[FIELDS.booking.gaestenummer];
+  const fraNummer =
+    typeof gammeltNummer === "number" && Number.isFinite(gammeltNummer) ? gammeltNummer : null;
+  let nytNummer: number | null = null;
+  try {
+    nytNummer = naesteGaestenummer(await deps.hentGaestenumre(til.id));
+  } catch {
+    deps.log("Flytning: reservationsnumrene på den nye dag kunne ikke hentes", { bookingNo });
+    advarsler.push(
+      "Reservationsnummeret på den nye dag kunne ikke findes. Bookingen får et nummer, næste gang bordplanen for dagen åbnes."
+    );
+  }
+
   const fraTekst = kortDatoTid(fra);
-  const tilTekst = kortDatoTid(til);
   let note = tilfoejNote(
     tekst(f[FIELDS.booking.specialRequests]),
-    `Flyttet fra ${fraTekst} til ${tilTekst} af personale ${tidspunkt(nu)}`
+    `Flyttet fra ${fraTekst}${fraNummer !== null ? `, hvor den havde reservation nr. ${fraNummer}` : ""} (flyttet af personale ${tidspunkt(nu)})`
   );
   try {
     await deps.opdaterBooking(bookingId, {
       [FIELDS.booking.show]: [til.id],
       [FIELDS.booking.tableNumber]: "",
-      [FIELDS.booking.gaestenummer]: null,
+      [FIELDS.booking.gaestenummer]: nytNummer,
       [FIELDS.booking.varselSent]: false,
       [FIELDS.booking.ticketBreakdown]: pris.ticketBreakdown,
       [FIELDS.booking.specialRequests]: note,
@@ -343,7 +368,6 @@ export async function flytBooking(
   }
 
   // Herfra er bookingen flyttet. Intet herunder må fortryde det.
-  const advarsler: string[] = [];
   const kundeId = foersteId(f[FIELDS.booking.customer]);
   const kunde = kundeId ? await deps.hentKunde(kundeId).catch(() => null) : null;
   const kundeNavn = tekst(kunde?.fields[FIELDS.customer.name]);
@@ -479,7 +503,7 @@ export async function flytBooking(
     ok: true,
     bookingNo,
     fra: fraTekst,
-    til: tilTekst,
+    til: kortDatoTid(til),
     prisforskelKr: pris.forskelKr,
     paymentRef,
     betalingslink,
