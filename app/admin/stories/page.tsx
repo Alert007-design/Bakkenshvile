@@ -11,6 +11,7 @@ import { hentLog, type LogLinje } from "@/lib/stories/log";
 import { laesIndstillinger } from "@/lib/stories/koersel";
 import { CRON_MANGLER_BESKED, cronKanKoere } from "@/lib/cron-auth";
 import LaegOpNu from "./LaegOpNu";
+import { hentForbindelse, laesXIndstillinger, type XForbindelse } from "@/lib/stories/x";
 import { plusDage, STORY_TYPER, SLOT_TIME, SLOTS, type Slot } from "@/lib/stories/plan";
 
 export const runtime = "nodejs";
@@ -59,6 +60,15 @@ export default async function StoriesSide() {
       "Loggen kan ikke læses. Er migration 009_story_log.sql kørt i databasen? Indtil da kan intet lægges op.";
   }
 
+  const xInd = laesXIndstillinger(process.env);
+  let xForb: XForbindelse | null = null;
+  let xFejl = "";
+  try {
+    xForb = await hentForbindelse(getDb());
+  } catch {
+    xFejl = "X-forbindelsen kan ikke læses. Er migration 012_x.sql kørt i databasen?";
+  }
+
   const dageTilFornyelse = Math.round(
     (Date.parse(`${META_ADGANG_UDLOEBER}T12:00:00Z`) - Date.parse(`${iDag}T12:00:00Z`)) / 86_400_000
   );
@@ -73,7 +83,7 @@ export default async function StoriesSide() {
       <p style={{ fontSize: 14 }}>
         <a href="/admin" style={{ color: "#0d3b2e", fontWeight: 600 }}>← Admin</a>
       </p>
-      <h1 style={{ fontSize: 24, marginBottom: 8 }}>Stories på Facebook og Instagram</h1>
+      <h1 style={{ fontSize: 24, marginBottom: 8 }}>Stories på Facebook og Instagram, opslag på X</h1>
 
       <div style={boks}>
         <p style={{ margin: "0 0 6px" }}>
@@ -88,6 +98,34 @@ export default async function StoriesSide() {
         <p style={{ margin: 0 }}>
           <strong>Nøgle til Meta:</strong> {ind.noegle ? "sat i Vercel" : "mangler i Vercel (META_PAGE_TOKEN)"}
         </p>
+      </div>
+
+      <div style={boks}>
+        <p style={{ margin: "0 0 6px" }}>
+          <strong>X (@{xInd.konto}):</strong>{" "}
+          {xInd.tilstand === "live"
+            ? "Live – morgenens story lægges op som opslag"
+            : xInd.tilstand === "kladde"
+              ? "Kladde – teksten vises i loggen, intet lægges op"
+              : "Slået fra"}
+        </p>
+        <p style={{ margin: "0 0 6px" }}>
+          <strong>Forbindelse:</strong>{" "}
+          {xFejl
+            ? xFejl
+            : xForb
+              ? `forbundet som @${xForb.konto}`
+              : "ikke forbundet"}
+          {!xInd.clientId || !xInd.clientSecret ? " · X_CLIENT_ID og X_CLIENT_SECRET mangler i Vercel" : ""}
+        </p>
+        {xInd.clientId && xInd.clientSecret && !xFejl ? (
+          <p style={{ margin: 0 }}>
+            <a href="/api/admin/x/forbind" style={{ color: "#0d3b2e", fontWeight: 600 }}>
+              {xForb ? "Forbind X-kontoen igen" : "Forbind X-kontoen"}
+            </a>
+            <span style={{ color: "#666" }}> – log ind på X som @{xInd.konto} først</span>
+          </p>
+        ) : null}
       </div>
 
       {!cronKanKoere(process.env) && (
@@ -156,11 +194,11 @@ export default async function StoriesSide() {
               <tr key={`${l.dato}-${l.slot}-${l.platform}`} style={{ borderBottom: "1px solid #eee", background: l.status === "fejl" ? "#fdecea" : undefined }}>
                 <td style={{ padding: 6 }}>{l.dato.split("-").reverse().join("-")}</td>
                 <td style={{ padding: 6 }}>{SLOTNAVN[l.slot]}</td>
-                <td style={{ padding: 6 }}>{l.platform === "facebook" ? "Facebook" : "Instagram"}</td>
+                <td style={{ padding: 6 }}>{l.platform === "facebook" ? "Facebook" : l.platform === "x" ? "X" : "Instagram"}</td>
                 <td style={{ padding: 6 }}>{TYPENAVN[l.type] ?? l.type}</td>
                 <td style={{ padding: 6 }}>
                   {STATUSNAVN[l.status] ?? l.status}
-                  {l.besked ? <div style={{ color: "#7a1f14", fontSize: 12 }}>{l.besked}</div> : null}
+                  {l.besked ? <div style={{ color: l.status === "fejl" ? "#7a1f14" : "#555", fontSize: 12 }}>{l.besked}</div> : null}
                 </td>
               </tr>
             ))}

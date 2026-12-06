@@ -8,6 +8,7 @@ import { siteUrl } from "@/lib/site-url";
 import { koerStories, laesIndstillinger, loglinjer } from "@/lib/stories/koersel";
 import { opretMeta } from "@/lib/stories/meta";
 import { hentShowsTilStories } from "@/lib/stories/kilder";
+import { laesXIndstillinger, opretX } from "@/lib/stories/x";
 import { CRON_MANGLER_BESKED, tjekCronAdgang } from "@/lib/cron-auth";
 
 export const runtime = "nodejs";
@@ -24,13 +25,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Uautoriseret" }, { status: 401 });
   }
   try {
+    const db = getDb();
     const res = await koerStories({
-      db: getDb(),
+      db,
       now: new Date(),
       hentShows: hentShowsTilStories,
       meta: opretMeta(),
       indstillinger: laesIndstillinger(process.env),
       billedUrl: (slot, dato) => `${siteUrl()}/stories/billede/${slot}/${dato}.jpg`,
+      x: opretX(db, laesXIndstillinger(process.env)),
     });
     if (res.fejl) console.error(`Stories: ${res.fejl}`);
     // Én linje pr. kørsel på et story-tidspunkt, og én pr. ventende række, der blev

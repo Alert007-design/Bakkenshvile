@@ -5,7 +5,7 @@
 import type { Queryable } from "@/lib/db";
 import type { Slot } from "./plan";
 
-export type Platform = "facebook" | "instagram";
+export type Platform = "facebook" | "instagram" | "x";
 export type LogStatus = "i_gang" | "lagt" | "fejl" | "kladde" | "venter";
 
 export interface LogLinje {
