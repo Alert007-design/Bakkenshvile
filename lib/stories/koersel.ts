@@ -18,6 +18,7 @@ import type { Queryable } from "@/lib/db";
 import { danskTid, slotForTime, vaelgStory, STORY_TYPER, type ShowInfo, type Slot, type StoryType } from "./plan";
 import { MetaFejl, type Meta } from "./meta";
 import { reserver, afslut, overtag, hentVentende, type Platform } from "./log";
+import { xTekst, type XKlient, type XTilstand } from "./x";
 
 /** Bakkens Hviles Facebook-side og Instagram-konto. Ikke hemmelige. */
 export const STANDARD_SIDE_ID = "346340642148568";
@@ -31,6 +32,8 @@ export interface Indstillinger {
   noegle: string;
   sideId: string;
   instagramId: string;
+  /** X: fra (standard), kladde eller live. Uafhængig af STORIES_TILSTAND. */
+  xTilstand?: XTilstand;
 }
 
 export function laesIndstillinger(env: Record<string, string | undefined>): Indstillinger {
@@ -46,6 +49,9 @@ export function laesIndstillinger(env: Record<string, string | undefined>): Inds
     noegle: String(env.META_PAGE_TOKEN ?? "").trim(),
     sideId: String(env.META_PAGE_ID ?? "").trim() || STANDARD_SIDE_ID,
     instagramId: String(env.META_INSTAGRAM_ID ?? "").trim() || STANDARD_INSTAGRAM_ID,
+    xTilstand: ((t: string): XTilstand => (t === "live" ? "live" : t === "kladde" ? "kladde" : "fra"))(
+      String(env.X_TILSTAND ?? "").trim().toLowerCase()
+    ),
   };
 }
 
@@ -63,6 +69,8 @@ export interface KoerselDeps {
    * En række, der er "lagt", røres aldrig. Cron sætter aldrig denne.
    */
   proevInstagramIgen?: boolean;
+  /** Klient til X. Uden den springes X over. */
+  x?: XKlient;
 }
 
 export interface Koerselsresultat {
@@ -272,7 +280,49 @@ export async function koerStories(d: KoerselDeps): Promise<Koerselsresultat> {
       res.platforme.push({ platform, status: u.status, ...(u.besked ? { besked: u.besked } : {}) });
     }
   }
+
+  // X: kun morgenens story. En fejl her må aldrig påvirke Facebook og Instagram.
+  if (slot === "morgen" && d.x && (d.indstillinger.xTilstand ?? "fra") !== "fra") {
+    try {
+      const x = await koerX(d, d.x, dato, slot, story, live, billede);
+      if (x) res.platforme.push(x);
+    } catch (e) {
+      res.platforme.push({ platform: "x", status: "fejl", besked: `X-loggen kunne ikke skrives (er migration 012 kørt?): ${kort(e)}` });
+    }
+  }
   return res;
+}
+
+/**
+ * Morgenens story som opslag på X. Højst én gang om dagen (story_log). Kun når
+ * X_TILSTAND er live OG storyen selv er live. I kladde gemmes teksten i loggen,
+ * så den kan ses på /admin/stories, og X kaldes ikke. Fejl prøves ikke igen.
+ */
+async function koerX(
+  d: KoerselDeps,
+  x: XKlient,
+  dato: string,
+  slot: Slot,
+  story: NonNullable<ReturnType<typeof vaelgStory>>,
+  storyLive: boolean,
+  billede: string
+): Promise<Koerselsresultat["platforme"][number] | null> {
+  const tekst = xTekst(story);
+  if (!tekst) return null;
+  if (!(await reserver(d.db, dato, slot, "x", story.type))) return { platform: "x", status: "findes" };
+  if (d.indstillinger.xTilstand !== "live" || !storyLive) {
+    await afslut(d.db, dato, slot, "x", "kladde", null, tekst);
+    return { platform: "x", status: "kladde" };
+  }
+  try {
+    const r = await x.opslag({ billedUrl: billede, tekst });
+    await afslut(d.db, dato, slot, "x", "lagt", r.id, tekst);
+    return { platform: "x", status: "lagt" };
+  } catch (e) {
+    const besked = kort(e);
+    await afslut(d.db, dato, slot, "x", "fejl", null, besked);
+    return { platform: "x", status: "fejl", besked };
+  }
 }
 
 const ENLINJE = (t: string, noegle: string, max = 200) => {

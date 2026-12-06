@@ -121,7 +121,8 @@ produktionsdatabasen, verificeret 15-09-2026. Fremgangsmåde med klikvejledning:
 
 **Cron:** `vercel.json` indeholder to job: `/api/cron/varsel` med `0 8 * * *`
 (08:00 UTC, varselmail to dage før show) og `/api/cron/stories` med
-`25 * * * *` (stories på Facebook og Instagram kl. 8.25 og 16.25 dansk tid;
+`25 * * * *` (stories på Facebook og Instagram kl. 8.25 og 16.25 dansk tid, og
+morgenens story som opslag på X, styret af `X_TILSTAND`;
 ruten gør intet i de øvrige timer). Begge sætter `maxDuration = 60`. Tilføj
 aldrig flere jobs uden ejerens godkendelse.
 
@@ -146,7 +147,8 @@ var lagt ind i Vercel):
 `VIVA_SOURCE_CODE_TICKETS`, `VIVA_SOURCE_CODE_GAVEKORT`,
 `VIVA_SOURCE_CODE_TABLE`, `VIVA_SOURCE_CODE`, `TICKETS_LIVE`, `GAVEKORT_LIVE`,
 `TABLE_ORDERING_ENABLED`, `TABLE_ORDERING_LIVE`, `SALES_REGISTRATION`,
-`SELSKAB_AUTO_ANNULLERING`,
+`SELSKAB_AUTO_ANNULLERING`, `X_TILSTAND`, `X_CLIENT_ID`, `X_CLIENT_SECRET`,
+`X_KONTO`,
 `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`.
 
 **Livebetaling er spærret pr. flow** (fejler lukket). `VIVA_ENV=live` kræver
