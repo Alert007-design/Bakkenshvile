@@ -1,4 +1,8 @@
 import BookingShell from "../components/BookingShell";
+import ReturBesked from "../components/ReturBesked";
+import { getDb } from "@/lib/db";
+import { vivaProvider } from "@/lib/payments/viva";
+import { findReturStatus, logRetur, type ReturStatus } from "@/lib/betalingsretur";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -6,35 +10,38 @@ export const metadata = { robots: { index: false, follow: false } };
 
 // Vivas fælles failure-URL (sat på tickets-sourcen) for billetkøb og
 // genbestilling. Viva hægter ?s, ?t og lang på, og ved gæstens annullering også
-// ?cancel. Vi bruger kun ?cancel til at formulere beskeden — aldrig som adgang
-// til en booking.
-export default function AfbrudtPage({
+// ?cancel.
+//
+// Viva har sendt gæster hertil, selv om betalingen gik igennem. Siden slår
+// derfor altid op, om betalingen er registreret, før den skriver noget. "Der er
+// ikke trukket noget" vises kun, når gæsten selv har annulleret, og betalingen
+// ikke er registreret. Siden er ren læsning.
+export default async function AfbrudtPage({
   searchParams,
 }: {
-  searchParams: { cancel?: string };
+  searchParams: { cancel?: string; s?: string; t?: string };
 }) {
-  const cancelled = searchParams.cancel !== undefined;
+  const orderCode = typeof searchParams.s === "string" ? searchParams.s : "";
+  const transactionId = typeof searchParams.t === "string" ? searchParams.t : "";
+  const annulleret = searchParams.cancel !== undefined;
+
+  let status: ReturStatus;
+  try {
+    status = await findReturStatus(orderCode, transactionId, {
+      db: getDb(),
+      verify: (l) => vivaProvider.verifyPayment(l),
+      // Ved annullering er betalingen næsten aldrig gået igennem: ét opslag er nok.
+      forsoeg: annulleret ? 0 : 3,
+    });
+  } catch {
+    status = { state: "pending" };
+  }
+  logRetur("afbrudt", orderCode, status);
+
   return (
     <BookingShell>
       <div className="page">
-        <div className="confirmation ticket-edge">
-          <div className="eyebrow" style={{ color: "var(--bh-gold)" }}>
-            {cancelled ? "Betaling afbrudt" : "Betaling gik ikke igennem"}
-          </div>
-          <h2 style={{ color: "var(--bh-cream)", marginTop: 8 }}>
-            {cancelled ? "Du afbrød betalingen" : "Betalingen blev ikke gennemført"}
-          </h2>
-          <p style={{ opacity: 0.8, fontSize: 14 }}>
-            {cancelled
-              ? "Der er ikke trukket noget. Du kan roligt prøve igen."
-              : "Betalingen kunne ikke gennemføres, og der er ikke trukket noget. Prøv igen."}
-          </p>
-          <p style={{ marginTop: 16 }}>
-            <a href="/book" style={{ color: "var(--bh-gold)", fontWeight: 600 }}>
-              Tilbage til billetkøb
-            </a>
-          </p>
-        </div>
+        <ReturBesked status={status} annulleret={annulleret} />
       </div>
     </BookingShell>
   );
