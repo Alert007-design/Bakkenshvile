@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ADDRESS, CONTACT } from "@/lib/site-config";
+import { metaPixelId } from "@/lib/meta/konfig";
+import CookieIndstillinger from "./CookieIndstillinger";
 
 // Fælles footer med den fulde interne linkgraf: alle offentlige sider kan nås
 // fra alle sider (SEO + navigation), og NAP-oplysningerne (navn, adresse,
@@ -21,6 +23,7 @@ export default function SiteFooter() {
         <Link href="/praktisk">Praktisk info</Link>
         <Link href="/handelsbetingelser">Handelsbetingelser</Link>
         <Link href="/privatlivspolitik">Privatlivspolitik</Link>
+        {metaPixelId() ? <CookieIndstillinger /> : null}
         <Link href="/en">English</Link>
       </nav>
       <div className="meta">

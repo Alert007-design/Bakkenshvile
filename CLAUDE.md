@@ -148,8 +148,16 @@ var lagt ind i Vercel):
 `VIVA_SOURCE_CODE_TABLE`, `VIVA_SOURCE_CODE`, `TICKETS_LIVE`, `GAVEKORT_LIVE`,
 `TABLE_ORDERING_ENABLED`, `TABLE_ORDERING_LIVE`, `SALES_REGISTRATION`,
 `SELSKAB_AUTO_ANNULLERING`, `X_TILSTAND`, `X_CLIENT_ID`, `X_CLIENT_SECRET`,
-`X_KONTO`,
+`X_KONTO`, `META_PIXEL_ID`, `META_CAPI_TOKEN`, `META_TEST_EVENT_CODE`,
+`META_API_VERSION`,
 `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`.
+
+**Meta-pixel** (`lib/meta`, indført 12-12-2026): uden `META_PIXEL_ID` er alt
+slået fra. Med den vises et cookie-banner, og pixelen indlæses kun efter
+»Accepter«. Ved samtykke gemmes sporing i Airtable-feltet »Meta-sporing« på
+bookingen, og webhooken melder billetkøbet til Meta (Conversions API, kræver
+`META_CAPI_TOKEN`) med event-id `billet-<ordrekode>`, samme id som
+kvitteringssiden bruger, så købet tælles én gang.
 
 **Livebetaling er spærret pr. flow** (fejler lukket). `VIVA_ENV=live` kræver
 `TICKETS_LIVE=true` for billetter, `GAVEKORT_LIVE=true` for gavekort og

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { metaSpor } from "./meta-klient";
 import {
   addonsTotalDiscountKr,
   discountedAddonUnitKr,
@@ -711,12 +712,16 @@ export default function BookingClient({
   // Skift dato: nulstil billetantal, så mængder fra en anden prisgruppe
   // aldrig følger med over på den nye dato.
   function selectDate(id: string | null) {
+    // Meta: visning af billetterne til en bestemt dato (kun ved samtykke).
+    if (id && id !== selectedId) metaSpor("ViewContent", { content_type: "product", content_ids: [id] });
     setSelectedId(id);
     setTicketQty({});
     setError(null);
   }
 
   function setTicket(id: string, delta: number, max: number) {
+    // Meta: billet lagt i kurven (kun ved samtykke).
+    if (delta > 0 && (ticketQty[id] || 0) < max) metaSpor("AddToCart", { content_type: "product", content_ids: [id], currency: "DKK" });
     setTicketQty((prev) => {
       const next = Math.max(0, Math.min(max, (prev[id] || 0) + delta));
       return { ...prev, [id]: next };
@@ -763,6 +768,8 @@ export default function BookingClient({
       return;
     }
     setSubmitting(true);
+    // Meta: påbegyndt betaling (kun ved samtykke).
+    metaSpor("InitiateCheckout", { num_items: totalTickets, currency: "DKK" });
     try {
       const showLabel = `${formatShortDate(selectedShow.date)} kl. ${selectedShow.time}`;
       // Ny kontrakt: browseren sender KUN id'er og antal — aldrig priser eller

@@ -3,6 +3,9 @@ import { getDb } from "@/lib/db";
 import { vivaProvider } from "@/lib/payments/viva";
 import { findReturStatus, logRetur, type ReturStatus } from "@/lib/betalingsretur";
 import ReturBesked from "../components/ReturBesked";
+import MetaKoeb from "../components/MetaKoeb";
+import { getTicketPayment } from "@/lib/ticket-payments";
+import { koebEventId, metaPixelId } from "@/lib/meta/capi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,10 +41,24 @@ export default async function SuccessPage({
   }
   logRetur("success", orderCode, status);
 
+  // Gennemført billetkøb til Meta-pixelen (kun ved samtykke; se MetaKoeb).
+  let metaKoeb: { eventId: string; beloebKr: number } | null = null;
+  if (metaPixelId() && status.state === "paid" && !status.isReorder && /^\d{6,20}$/.test(orderCode)) {
+    try {
+      const betaling = await getTicketPayment(getDb(), orderCode);
+      if (betaling && betaling.flow === "billet" && betaling.status === "paid") {
+        metaKoeb = { eventId: koebEventId(orderCode), beloebKr: Math.round(betaling.expectedTotalOre) / 100 };
+      }
+    } catch {
+      // Kvitteringen vises uanset hvad.
+    }
+  }
+
   return (
     <BookingShell>
       <div className="page">
         <ReturBesked status={status} />
+        {metaKoeb ? <MetaKoeb eventId={metaKoeb.eventId} beloebKr={metaKoeb.beloebKr} orderCode={orderCode} /> : null}
       </div>
     </BookingShell>
   );

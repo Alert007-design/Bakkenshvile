@@ -172,7 +172,7 @@ export const HANDELSBETINGELSER: LegalDoc = {
 export const PRIVATLIVSPOLITIK: LegalDoc = {
   slug: "privatlivspolitik",
   title: "Privatlivspolitik",
-  updatedNote: UPDATED,
+  updatedNote: "Sidst opdateret: 12. december 2026.",
   sections: [
     {
       id: "den-korte-version",
@@ -180,7 +180,7 @@ export const PRIVATLIVSPOLITIK: LegalDoc = {
       blocks: [
         {
           type: "p",
-          text: "Vi bruger kun de oplysninger, du selv angiver, for at kunne gennemføre et køb og sikre, at du har betalt for arrangementet og eventuelle tilvalg. Vi bruger ikke din e-mailadresse eller dit telefonnummer til markedsføring — kun fx hvis der sker ændringer i afholdelsen af arrangementet. Ordredataene anonymiseres inden for 60 dage efter, at arrangementet er afholdt, dog først når et eventuelt økonomisk mellemværende er afsluttet.",
+          text: "Vi bruger kun de oplysninger, du selv angiver, for at kunne gennemføre et køb og sikre, at du har betalt for arrangementet og eventuelle tilvalg. Vi bruger ikke din e-mailadresse eller dit telefonnummer til markedsføring — kun fx hvis der sker ændringer i afholdelsen af arrangementet. Har du accepteret cookies, melder vi dog dit køb til Meta med din e-mailadresse i krypteret form, så vi kan måle vores annoncer (se afsnittet om cookies). Ordredataene anonymiseres inden for 60 dage efter, at arrangementet er afholdt, dog først når et eventuelt økonomisk mellemværende er afsluttet.",
         },
       ],
     },
@@ -273,7 +273,7 @@ export const PRIVATLIVSPOLITIK: LegalDoc = {
       blocks: [
         {
           type: "p",
-          text: "Nogle af vores databehandlere er etableret uden for EU/EØS eller kan behandle oplysninger dér. I så fald sker overførslen på et gyldigt overførselsgrundlag, fx EU-Kommissionens standardkontraktbestemmelser (SCC).",
+          text: "Nogle af vores databehandlere er etableret uden for EU/EØS eller kan behandle oplysninger dér. I så fald sker overførslen på et gyldigt overførselsgrundlag, fx EU-Kommissionens standardkontraktbestemmelser (SCC). Har du accepteret cookies, kan Meta overføre oplysningerne til Meta Platforms, Inc. i USA. Det sker efter Metas egne overførselsgrundlag.",
         },
         {
           type: "review",
@@ -287,7 +287,19 @@ export const PRIVATLIVSPOLITIK: LegalDoc = {
       blocks: [
         {
           type: "p",
-          text: "Vi anvender ikke markedsførings- eller sporingscookies, og hjemmesiden bruger ikke Facebook Pixel eller lignende analyseværktøjer. Ved betaling kan vores betalingsudbyder sætte tekniske cookies, der er nødvendige for at gennemføre betalingen sikkert.",
+          text: "Hjemmesiden bruger Meta-pixelen fra Meta (Facebook og Instagram), men kun hvis du har trykket »Accepter« i cookie-banneret. Siger du nej, sættes ingen cookies fra Meta, og intet sendes til Meta. Siden virker på samme måde, uanset hvad du vælger.",
+        },
+        {
+          type: "p",
+          text: "Har du sagt ja, registrerer pixelen, hvilke sider du besøger hos os, når du vælger en dato, lægger billetter i kurven, går til betaling og gennemfører et køb. Det bruger vi til at se, om vores annoncer på Facebook og Instagram virker, og til at vise annoncer for forestillingen til personer, der kan have interesse i den. Gennemfører du et køb, sender vi desuden fra vores server købsbeløbet, ordrenummeret og din e-mailadresse i krypteret form (en såkaldt hashværdi, som ikke kan læses som en e-mailadresse) til Meta, så købet kan kobles til annoncen.",
+        },
+        {
+          type: "p",
+          text: "Behandlingsgrundlaget er dit samtykke, jf. databeskyttelsesforordningens artikel 6, stk. 1, litra a, og cookiebekendtgørelsen. Vi og Meta Platforms Ireland Ltd. er fælles dataansvarlige for indsamlingen og overførslen til Meta. Metas videre behandling er Metas eget ansvar og er beskrevet i Metas privatlivspolitik. Dit valg gemmes i 6 måneder i cookien bh_cookies. Du kan til enhver tid ændre det under »Cookieindstillinger« nederst på siden.",
+        },
+        {
+          type: "p",
+          text: "Ved betaling kan vores betalingsudbyder sætte tekniske cookies, der er nødvendige for at gennemføre betalingen sikkert.",
         },
       ],
     },
@@ -297,7 +309,7 @@ export const PRIVATLIVSPOLITIK: LegalDoc = {
       blocks: [
         {
           type: "p",
-          text: "Vi videregiver ikke dine oplysninger til tredjepart ud over de databehandlere, der er nævnt ovenfor.",
+          text: "Vi videregiver ikke dine oplysninger til tredjepart ud over de databehandlere, der er nævnt ovenfor, og Meta, hvis du har accepteret cookies (se afsnittet om cookies).",
         },
       ],
     },

@@ -59,6 +59,7 @@ import { sendMail } from "@/lib/resend";
 import { frigivReservation } from "@/lib/seat-holds";
 import { fulfillTicketPayment } from "@/lib/billet-fulfill";
 import { frigivGavekortForBetaling } from "@/lib/gavekort-brug";
+import { meldKoebTilMeta } from "@/lib/meta/koeb";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -297,6 +298,8 @@ export async function POST(req: NextRequest) {
       }
       // Salgsmail til Dot — kun efter fuldført salg, dermed præcis én gang.
       await meldSalg(salgFraBillet(result.payment, forestilling));
+      // Købet til Meta (kun billetkøb, kun ved samtykke). Kaster aldrig.
+      await meldKoebTilMeta(result.payment);
       return NextResponse.json({ received: true });
     }
 
