@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { metaPixelId } from "@/lib/meta/capi";
+import { sporingFraRequest, sporingTilFelt } from "@/lib/meta/sporing";
 import { generateBookingNo } from "@/lib/booking-no";
 import {
   createRecord,
@@ -340,6 +342,12 @@ export async function POST(req: NextRequest) {
       if (matching.drinkPreference)
         bookingFields[FIELDS.booking.drinkPreference] = matching.drinkPreference;
       if (matching.note) bookingFields[FIELDS.booking.matchNote] = matching.note;
+    }
+    // Kun ved samtykke i cookie-banneret: det, der skal til for at melde købet
+    // til Meta, når Viva har bekræftet betalingen (lib/meta). Ellers intet.
+    if (metaPixelId()) {
+      const sporing = sporingFraRequest(req.headers);
+      if (sporing) bookingFields[FIELDS.booking.metaSporing] = sporingTilFelt(sporing);
     }
     const bookingRecord = await createRecord(TABLES.bookings, bookingFields);
     const origin = req.nextUrl.origin;

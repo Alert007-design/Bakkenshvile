@@ -3,8 +3,11 @@ import { siteUrl } from "@/lib/site-url";
 import { SITE_NAME, OG_BILLEDE } from "@/lib/site-config";
 import { PAGES } from "@/lib/seo";
 import "./globals.css";
+import CookieOgPixel from "./components/CookieOgPixel";
+import { metaPixelId } from "@/lib/meta/konfig";
 
 const SITE = siteUrl();
+const PIXEL_ID = metaPixelId();
 
 // Globale metadata-standarder. Hver offentlig side sætter sin EGEN unikke
 // titel, beskrivelse, canonical og Open Graph via pageMetadata() i lib/seo.ts —
@@ -56,7 +59,11 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Cookie-banner og Meta-pixel kun, når META_PIXEL_ID er sat (se lib/meta). */}
+        {PIXEL_ID ? <CookieOgPixel pixelId={PIXEL_ID} /> : null}
+      </body>
     </html>
   );
 }

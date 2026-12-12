@@ -90,6 +90,8 @@ export const FIELDS = {
     gaestenummer: "fldgpLSnEm3UzPE3d",
     // Sidste betalingsfrist for store selskaber (lib/selskab.ts).
     betalingsfrist: "fldvo05ZM5DrLyAju",
+    // Meta-pixel: udfyldes kun, når gæsten har accepteret cookies (lib/meta/sporing.ts).
+    metaSporing: "fldsEt89bSOTeMe7x",
   },
 } as const;
 
