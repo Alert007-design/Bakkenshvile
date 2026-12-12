@@ -1,4 +1,6 @@
 import Link from "next/link";
+import CookieIndstillinger from "./CookieIndstillinger";
+import { metaPixelId } from "@/lib/meta/konfig";
 import { COMPANY, type LegalDoc } from "@/lib/legal-content";
 
 // Fælles, responsiv visning af en juridisk side i sidens eget design.
@@ -70,6 +72,7 @@ export default function LegalPage({ doc }: { doc: LegalDoc }) {
         <div className="footerLinks">
           <Link href="/handelsbetingelser">Handelsbetingelser</Link>
           <Link href="/privatlivspolitik">Privatlivspolitik</Link>
+          {metaPixelId() ? <CookieIndstillinger /> : null}
         </div>
         <div className="meta">
           Dyrehavsbakken 38 · 2930 Klampenborg · © {year}
