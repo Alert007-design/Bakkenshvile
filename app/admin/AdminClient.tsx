@@ -6,15 +6,22 @@ import {
   bordTekstPrBooking,
   delIBorde,
   MAKS_PR_BORD,
+  MAKS_SAMME_SELSKAB,
+  selskabsNoegle,
   type BordIForslag,
   type FastPlads,
 } from "@/lib/bordforslag";
 import {
   belaegning,
+  ekstraBorde,
   erManuel,
   fordelPaaBorde,
+  kanSaettesSomEkstra,
   kontrollerManuel,
   laesPlacering,
+  lavEkstraplads,
+  maksVed,
+  manglerPlads,
   sideNavn,
   skrivManuel,
   visPlacering,
@@ -59,6 +66,8 @@ type Row = {
   addons: string;
   /** Feltet "Betalt i alt"; null hvis tomt. */
   totalPaid: number | null;
+  /** Fælles id for reservationer fra samme selskab (samme mail); ellers null. */
+  selskab: string | null;
 };
 
 /**
@@ -134,7 +143,7 @@ const PLACERING_KNAP: React.CSSProperties = {
   whiteSpace: "nowrap",
 };
 
-/** Startforslag til redigeringen: den nuværende placering eller 5 ad gangen. */
+/** Startforslag til redigeringen: den nuværende placering eller bordreglens deling. */
 function startUdkast(r: Row): UdkastLinje[] {
   const nu = fordelPaaBorde(r.tableNumber, r.ticketCount);
   if (nu.length > 0) return nu.map((d) => ({ bord: d.bord, side: d.side, antal: d.antal }));
@@ -169,6 +178,8 @@ export default function AdminClient({
   const [udkast, setUdkast] = useState<UdkastLinje[]>([]);
   const [gemmerPlacering, setGemmerPlacering] = useState(false);
   const [placeringFejl, setPlaceringFejl] = useState("");
+  // Ekstraplads: samme slags valg, men kun borde med 4.
+  const [ekstraFor, setEkstraFor] = useState<{ id: string; kategori: string } | null>(null);
   // Status pr. booking for "gensend billet"-knappen.
   const [resend, setResend] = useState<Record<string, "sending" | "sent" | "error">>({});
 
@@ -208,6 +219,7 @@ export default function AdminClient({
   }
 
   function aabnPlacering(r: Row, kategori: string) {
+    setEkstraFor(null);
     setRedigerer({ id: r.id, kategori });
     setUdkast(startUdkast(r));
     setPlaceringFejl("");
@@ -223,6 +235,28 @@ export default function AdminClient({
       return;
     }
     setRedigerer(null);
+  }
+
+  // Sætter én ekstra ved et bord med 4. De andre ved bordet låses først, så en
+  // afbrudt gemning aldrig efterlader den ekstra ved et bord, der ikke er låst.
+  async function gemEkstra(r: Row, bord: number) {
+    setGemmerPlacering(true);
+    setPlaceringFejl("");
+    try {
+      for (const [id, tekst] of Array.from(lavEkstraplads(rows, r.id, bord).entries())) {
+        const fejl = await saveTable(id, tekst);
+        if (fejl) {
+          setPlaceringFejl(`${fejl} Den ekstra gæst er ikke sat ved bordet.`);
+          return;
+        }
+      }
+      setSuggestion(null);
+      setEkstraFor(null);
+    } catch (err) {
+      setPlaceringFejl(err instanceof Error ? err.message : "Placeringen kunne ikke gemmes.");
+    } finally {
+      setGemmerPlacering(false);
+    }
   }
 
   // Gensender billet-mailen til bookingens kunde (henter email + linjer
@@ -302,6 +336,29 @@ export default function AdminClient({
     });
   }, [rows, categoryOrder]);
 
+  // Samlede selskaber: reservationer, personer og antal priskategorier.
+  const selskabsInfo = useMemo(() => {
+    const m = new Map<string, { reservationer: number; personer: number; kategorier: number }>();
+    const kat = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (!r.selskab) continue;
+      const x = m.get(r.selskab) ?? { reservationer: 0, personer: 0, kategorier: 0 };
+      const k = kat.get(r.selskab) ?? new Set<string>();
+      for (const d of delPaaKategorier(r.ticketBreakdown, r.ticketCount)) k.add(d.kategori);
+      m.set(r.selskab, {
+        reservationer: x.reservationer + 1,
+        personer: x.personer + r.ticketCount,
+        kategorier: k.size,
+      });
+      kat.set(r.selskab, k);
+    }
+    return m;
+  }, [rows]);
+
+  const udenBord = (suggestion ?? [])
+    .filter((g) => g.table === null)
+    .reduce((sum, g) => sum + g.pladser.reduce((n, p) => n + p.antal, 0), 0);
+
   function generateSuggestion() {
     const orderIndex = new Map(categoryOrder.map((c, i) => [c, i]));
     const catsSorted = byCategory.map(([cat]) => cat).sort((a, b) => {
@@ -328,6 +385,7 @@ export default function AdminClient({
         fordelPaaBorde(r.tableNumber, r.ticketCount).map((d) => ({
           ...d,
           row: { ...r, antalIKategori: r.ticketCount },
+          kategorier: delPaaKategorier(r.ticketBreakdown, r.ticketCount).map((k) => k.kategori),
         }))
       );
     const result = lavBordforslag(grupper, faste);
@@ -487,10 +545,9 @@ export default function AdminClient({
                 Forslag: {suggestionTableCount} borde
               </h2>
               <p style={{ margin: "4px 0 0", fontSize: 13, color: "#666" }}>
-                Det er kun et forslag, og alt kan flyttes på dagen. Højst 5
-                ved et bord. Større selskaber fylder et bord med 5 og får
-                resten ved nabobordet, fx 7 som 5+2. Sidder én fra et selskab
-                alene, kommer et par eller et selskab på 3 med ved bordet.
+                Det er kun et forslag, og alt kan flyttes på dagen. Højst 4
+                ved et bord. Kun ét samlet selskab må sidde 5, fx 9 som 5+4.
+                Reservationer med samme mailadresse regnes som ét selskab.
                 Enlige sættes sammen ved et bord med et par, ellers med et
                 selskab på 3. Gæster, der har svaret på
                 matchspørgsmålene, sættes sammen efter alder, egn,
@@ -499,6 +556,13 @@ export default function AdminClient({
                 ved den ledige side af deres bord. Bruger du forslaget,
                 overskrives de øvrige bordnumre for denne forestilling.
               </p>
+              {udenBord > 0 && (
+                <p style={{ margin: "8px 0 0", fontSize: 13, color: "#b3261e", fontWeight: 600 }}>
+                  {udenBord === 1 ? "1 gæst mangler" : `${udenBord} gæster mangler`} et bord og står
+                  under &quot;Ekstra bord&quot; nederst i forslaget. Brug forslaget, og sæt dem
+                  derefter med knappen &quot;Sæt ekstra ved et bord&quot;.
+                </p>
+              )}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button
@@ -555,11 +619,15 @@ export default function AdminClient({
                     {g.label}
                     <span style={{ color: "#999", fontWeight: 400 }}>
                       {" "}
-                      ({used}/{MAKS_PR_BORD})
+                      ({used}/
+                      {new Set(g.pladser.map((p) => selskabsNoegle(p.row))).size === 1 && used > MAKS_PR_BORD
+                        ? MAKS_SAMME_SELSKAB
+                        : MAKS_PR_BORD}
+                      )
                     </span>
                   </div>
-                  {g.pladser.map(({ row: r, antal, fast, side }) => (
-                    <div key={r.id} style={{ color: "#555", marginBottom: 2 }}>
+                  {g.pladser.map(({ row: r, antal, fast, side }, i) => (
+                    <div key={`${r.id}-${i}`} style={{ color: "#555", marginBottom: 2 }}>
                       {side ? <span style={{ color: "#0d3b2e" }}>{sideNavn(side)}: </span> : null}
                       <strong>{nummerTekst(r)}</strong> {r.customerName} – {antal} pers.
                       {fast ? <em style={{ color: "#999" }}> (placeret i hånden)</em> : null}
@@ -742,10 +810,21 @@ export default function AdminClient({
                     <td style={{ padding: 8 }}>
                       {r.customerName}
                       {harDrikkevarer(r) && <span style={drikMaerke}>Drikkevarer</span>}
+                      {r.selskab && selskabsInfo.get(r.selskab) && (
+                        <div style={{ fontSize: 12, color: "#0d3b2e", fontWeight: 600 }}>
+                          Samlet selskab: {selskabsInfo.get(r.selskab)!.reservationer} reservationer,{" "}
+                          {selskabsInfo.get(r.selskab)!.personer} personer
+                          {selskabsInfo.get(r.selskab)!.kategorier > 1 && (
+                            <div style={{ color: "#8a5a00", fontWeight: 400 }}>
+                              Billetter i flere priskategorier. De sættes ikke sammen automatisk.
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {mangler(r) !== null && (
                         <span style={manglerMaerke}>Mangler betaling · {KRONER.format(mangler(r)!)}</span>
                       )}
-                      <br />
+                      {(!r.selskab || mangler(r) !== null) && <br />}
                       <span style={{ color: "#999", fontSize: 12 }}>
                         {r.customerPhone}
                       </span>
@@ -778,6 +857,11 @@ export default function AdminClient({
                         {erManuel(r.tableNumber) && (
                           <span style={{ color: "#999", fontSize: 11 }}> · i hånden</span>
                         )}
+                        {r.tableNumber.trim() && manglerPlads(r) > 0 && (
+                          <div style={{ color: "#b3261e", fontWeight: 600 }}>
+                            Mangler plads til {manglerPlads(r)}
+                          </div>
+                        )}
                       </div>
                       <button
                         onClick={() =>
@@ -789,6 +873,21 @@ export default function AdminClient({
                       >
                         {redigerer?.id === r.id && redigerer.kategori === category ? "Luk" : "Placér"}
                       </button>
+                      {kanSaettesSomEkstra(r) && (
+                        <button
+                          onClick={() => {
+                            const aaben = ekstraFor?.id === r.id && ekstraFor.kategori === category;
+                            setRedigerer(null);
+                            setPlaceringFejl("");
+                            setEkstraFor(aaben ? null : { id: r.id, kategori: category });
+                          }}
+                          style={{ ...PLACERING_KNAP, display: "block", marginTop: 4 }}
+                        >
+                          {ekstraFor?.id === r.id && ekstraFor.kategori === category
+                            ? "Luk"
+                            : "Sæt ekstra ved et bord"}
+                        </button>
+                      )}
                     </td>
                     <td style={{ padding: 8 }}>
                       <button
@@ -813,6 +912,20 @@ export default function AdminClient({
                       </button>
                     </td>
                   </tr>
+                  {ekstraFor?.id === r.id && ekstraFor.kategori === category && (
+                    <tr style={{ background: "#faf7ee", borderBottom: "1px solid #eee" }}>
+                      <td colSpan={8} style={{ padding: 12 }}>
+                        <EkstraValg
+                          r={r}
+                          rows={rows}
+                          gemmer={gemmerPlacering}
+                          fejl={placeringFejl}
+                          onGem={(bord) => gemEkstra(r, bord)}
+                          onLuk={() => setEkstraFor(null)}
+                        />
+                      </td>
+                    </tr>
+                  )}
                   {redigerer?.id === r.id && redigerer.kategori === category && (
                     <tr style={{ background: "#faf7ee", borderBottom: "1px solid #eee" }}>
                       <td colSpan={8} style={{ padding: 12 }}>
@@ -1005,6 +1118,78 @@ export default function AdminClient({
   );
 }
 
+/** Valg af et bord med 4, hvor én mere skal sidde. */
+function EkstraValg({
+  r,
+  rows,
+  gemmer,
+  fejl,
+  onGem,
+  onLuk,
+}: {
+  r: Row;
+  rows: Row[];
+  gemmer: boolean;
+  fejl: string;
+  onGem: (bord: number) => void;
+  onLuk: () => void;
+}) {
+  const [valgt, setValgt] = useState<number | null>(null);
+  const borde = ekstraBorde(rows, r.id);
+  const hvem = (bord: number) =>
+    rows
+      .filter((x) => r.ticketCount > 1 || x.id !== r.id)
+      .flatMap((x) => {
+        const antal = fordelPaaBorde(x.tableNumber, x.ticketCount)
+          .filter((d) => d.bord === bord)
+          .reduce((s, d) => s + d.antal, 0);
+        return antal > 0 ? [`${x.customerName || x.bookingNo} (${antal})`] : [];
+      })
+      .join(", ");
+  return (
+    <div style={{ fontSize: 13 }}>
+      <div style={{ marginBottom: 4, fontWeight: 600 }}>
+        Sæt 1 person fra {r.customerName || r.bookingNo} ved et bord med {MAKS_PR_BORD}
+      </div>
+      <div style={{ marginBottom: 8, color: "#666" }}>
+        Bordet får {MAKS_PR_BORD + 1} personer. Alle ved bordet bliver låst, så et nyt forslag ikke
+        flytter dem.
+        {r.ticketCount > 1 && " Skal flere placeres, så gentag for hver person."}
+      </div>
+      {borde.length === 0 ? (
+        <div style={{ color: "#8a5a00", marginBottom: 8 }}>Der er ingen borde med præcis {MAKS_PR_BORD} personer.</div>
+      ) : (
+        <select
+          value={valgt ?? ""}
+          onChange={(e) => setValgt(e.target.value ? Number(e.target.value) : null)}
+          style={{ padding: 4, fontSize: 13, maxWidth: "100%" }}
+          aria-label="Vælg bord"
+        >
+          <option value="">Vælg bord</option>
+          {borde.map((nr) => (
+            <option key={nr} value={nr}>
+              Bord {nr} – {hvem(nr)}
+            </option>
+          ))}
+        </select>
+      )}
+      {fejl && <div style={{ color: "#b3261e", marginTop: 6 }}>{fejl}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button
+          disabled={gemmer || valgt === null}
+          onClick={() => valgt !== null && onGem(valgt)}
+          style={{ ...PLACERING_KNAP, background: "#0d3b2e", color: "white", border: "none" }}
+        >
+          {gemmer ? "Gemmer..." : valgt === null ? "Sæt ekstra" : `Sæt ekstra ved bord ${valgt}`}
+        </button>
+        <button onClick={onLuk} style={PLACERING_KNAP}>
+          Annullér
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Redigering af en manuel placering: bord, side og antal, én linje pr. bord. */
 function PlaceringsRedigering({
   r,
@@ -1028,7 +1213,7 @@ function PlaceringsRedigering({
   const ret = (i: number, aendring: Partial<UdkastLinje>) =>
     setUdkast(udkast.map((l, j) => (j === i ? { ...l, ...aendring } : l)));
   const udfyldt = udkast.filter((l): l is UdkastLinje & { bord: number } => l.bord !== null);
-  const kontrol = kontrollerManuel(udfyldt, r.ticketCount, optaget);
+  const kontrol = kontrollerManuel(udfyldt, r.ticketCount, optaget, selskabsNoegle(r));
   const manglerBord = udkast.some((l) => l.bord === null);
   const fejlListe = manglerBord ? ["Vælg et bord i hver linje.", ...kontrol.fejl] : kontrol.fejl;
 
@@ -1039,7 +1224,7 @@ function PlaceringsRedigering({
     if (o.hele) dele.push(`${o.hele} ved hele bordet`);
     if (o.H) dele.push(`${o.H} højre`);
     if (o.V) dele.push(`${o.V} venstre`);
-    const ledige = MAKS_PR_BORD - o.iAlt;
+    const ledige = maksVed(o, selskabsNoegle(r)) - o.iAlt;
     return `Bord ${nr} – ${dele.join(", ")}${ledige > 0 ? ` (${ledige} ledige)` : " (fuldt)"}`;
   }
 

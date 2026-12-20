@@ -5,7 +5,7 @@
 //  - gamle tekster ("12", "21+22") og forslagets "12V" er ikke manuelle
 //  - ulæselige tekster ("fx 1", "Ekstra bord 1") smides ikke væk, men vises råt
 //  - belægningen pr. bord regnes rigtigt, også for forslag uden antal
-//  - kontrollen advarer om mere end 5 ved et bord, men nægter ikke
+//  - kontrollen advarer om for mange ved et bord, men nægter ikke
 
 import { describe, it, expect } from "vitest";
 import {
@@ -17,6 +17,9 @@ import {
   kontrollerManuel,
   kontrollerBordtekst,
   erManuel,
+  ekstraBorde,
+  kanSaettesSomEkstra,
+  lavEkstraplads,
 } from "./bordplacering";
 
 describe("laesPlacering", () => {
@@ -116,7 +119,7 @@ describe("fordelPaaBorde", () => {
     ]);
   });
 
-  it("fordeler et forslag uden antal med 5 ved det første bord", () => {
+  it("læser gamle forslag uden antal, som de blev lavet: 5 ved det første bord", () => {
     expect(fordelPaaBorde("21+22", 7)).toEqual([
       { bord: 21, side: null, antal: 5 },
       { bord: 22, side: null, antal: 2 },
@@ -169,7 +172,7 @@ describe("kontrollerManuel", () => {
     expect(k).toEqual({ fejl: [], advarsler: [] });
   });
 
-  it("advarer, men nægter ikke, når der bliver mere end 5 ved et bord", () => {
+  it("advarer, men nægter ikke, når der bliver for mange ved et bord", () => {
     const andre = belaegning([{ id: "x", tableNumber: "12V:3", ticketCount: 3 }]);
     const k = kontrollerManuel([{ bord: 12, side: "H", antal: 3 }], 3, andre);
     expect(k.fejl).toEqual([]);
@@ -208,5 +211,69 @@ describe("kontrollerBordtekst", () => {
   it("afviser alt for lange tekster og andet end tekst", () => {
     expect(kontrollerBordtekst("1".repeat(201))).not.toBeNull();
     expect(kontrollerBordtekst(42 as unknown as string)).not.toBeNull();
+  });
+});
+
+describe("forslag med antal i parentes", () => {
+  it("læses med antal, men er ikke lavet i hånden", () => {
+    expect(erManuel("21(5)+22(4)")).toBe(false);
+    expect(fordelPaaBorde("21(5)+22V(4)", 9)).toEqual([
+      { bord: 21, side: null, antal: 5 },
+      { bord: 22, side: "V", antal: 4 },
+    ]);
+    expect(visPlacering("21(5)+22(4)")).toBe("Bord 21 (5) · 22 (4)");
+    expect(kontrollerBordtekst("21(5)+22(4)")).toBeNull();
+  });
+});
+
+describe("4 ved et bord, 5 for ét selskab", () => {
+  const femte = [{ bord: 11, side: null, antal: 1 }];
+  const fire = { id: "a", tableNumber: "11:4", ticketCount: 4 };
+  it("advarer ved 5 fra flere selskaber", () => {
+    expect(kontrollerManuel(femte, 1, belaegning([fire]), "b").advarsler.join(" ")).toMatch(/bord 11.*5.*4/i);
+  });
+  it("advarer ikke ved 5 fra samme selskab", () => {
+    const andre = belaegning([{ ...fire, selskab: "g" }]);
+    expect(kontrollerManuel(femte, 1, andre, "g").advarsler).toEqual([]);
+  });
+  it("advarer ved 6 fra samme selskab", () => {
+    expect(kontrollerManuel([{ bord: 11, side: null, antal: 6 }], 6, new Map()).advarsler.join(" ")).toMatch(/6/);
+  });
+});
+
+describe("ekstraplads", () => {
+  const alle = [
+    { id: "a", tableNumber: "21(4)+22(3)", ticketCount: 7 },
+    { id: "b", tableNumber: "22", ticketCount: 1 },
+    { id: "c", tableNumber: "Ekstra bord 1", ticketCount: 1 },
+    { id: "d", tableNumber: "", ticketCount: 2 },
+    { id: "e", tableNumber: "31:5", ticketCount: 5 },
+    { id: "f", tableNumber: "41", ticketCount: 2 },
+  ];
+  it("tilbyder kun borde med præcis 4", () => {
+    expect(ekstraBorde(alle, "c")).toEqual([21, 22]);
+  });
+  it("sætter én ekstra ved og låser alle ved bordet", () => {
+    const r = lavEkstraplads(alle, "c", 22);
+    expect(Array.from(r.entries())).toEqual([["a", "21:4, 22:3"], ["b", "22:1"], ["c", "22:1"]]);
+  });
+  it("sætter én ad gangen fra et selskab, der mangler plads", () => {
+    const r = lavEkstraplads(alle, "d", 21);
+    expect(r.get("d")).toBe("21:1");
+    const nu = alle.map((x) => ({ ...x, tableNumber: r.get(x.id) ?? x.tableNumber }));
+    expect(kanSaettesSomEkstra(nu[3])).toBe(true);
+    expect(ekstraBorde(nu, "d")).toEqual([22]);
+    const r2 = lavEkstraplads(nu, "d", 22);
+    expect(r2.get("d")).toBe("21:1, 22:1");
+    expect(kanSaettesSomEkstra({ tableNumber: r2.get("d")!, ticketCount: 2 })).toBe(false);
+  });
+  it("flytter en enlig, der allerede er placeret", () => {
+    const r = lavEkstraplads([...alle, { id: "g", tableNumber: "51", ticketCount: 1 }], "g", 21);
+    expect(r.get("g")).toBe("21:1");
+  });
+  it("nægter et bord, der ikke har præcis 4, og en reservation, der er fuldt placeret", () => {
+    expect(() => lavEkstraplads(alle, "c", 31)).toThrow();
+    expect(() => lavEkstraplads(alle, "c", 41)).toThrow();
+    expect(() => lavEkstraplads(alle, "f", 21)).toThrow();
   });
 });
