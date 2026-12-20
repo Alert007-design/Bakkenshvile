@@ -15,6 +15,7 @@ import { byggOversigt, kapaciteterFor, kategoriFraAirtable } from "@/lib/kapacit
 import { delEfterBetaling, tildelGaestenumre, type NummerBooking } from "@/lib/gaesteliste";
 import { udenAnnullerede } from "@/lib/annuller-booking";
 import { kontrollerBordtekst } from "@/lib/bordplacering";
+import { samlSelskaber } from "@/lib/samlet-selskab";
 import {
   EKSTRA_STATUS_AFVENTER,
   EKSTRA_STATUS_UDLOEBET,
@@ -159,7 +160,15 @@ export async function GET(req: NextRequest) {
   // Køb, der aldrig blev betalt (forladt betaling, afvist kort, udløbet link),
   // er ikke gæster. De sendes for sig, så de hverken står på bordplanen eller
   // tæller med i gæstetallet, men stadig kan ses af personalet.
-  const { gaester: rows, ikkeBetalte } = delEfterBetaling(alle);
+  const { gaester, ikkeBetalte } = delEfterBetaling(alle);
+
+  // Reservationer fra samme selskab (samme mail) sættes sammen på bordplanen.
+  // Kun et fælles id sendes til siden, ikke mailadressen.
+  const mails = new Map(
+    forestillingens.map((b) => [b.id, String(kundeFor(b)[FIELDS.customer.email] ?? "")])
+  );
+  const selskaber = samlSelskaber(gaester.map((g) => ({ ...g, email: mails.get(g.id) ?? "" })));
+  const rows = gaester.map((g) => ({ ...g, selskab: selskaber.get(g.id) ?? null }));
 
   // Billetter tilbage pr. billetkategori (samme tal som /admin/kapacitet).
   // Kategorinavnet på bookingen slås op i billettyperne for at finde den
