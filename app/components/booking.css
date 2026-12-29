@@ -419,6 +419,12 @@
   font-size: 12px;
   color: rgba(246, 241, 228, 0.6);
 }
+.date-picker-left {
+  font-family: "Inter", sans-serif;
+  font-size: 13px;
+  color: var(--bh-gold);
+  margin-top: 4px;
+}
 .date-picker-go {
   font-family: "IBM Plex Mono", monospace;
   font-size: 11px;

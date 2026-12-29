@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { listRecords, TABLES, FIELDS, priceGroupName } from "@/lib/airtable";
 import { kategoriFraAirtable } from "@/lib/kapacitet";
 import { listShowDates } from "@/lib/events";
+import { getDb } from "@/lib/db";
+import { hentLedigeForShows } from "@/lib/ledige-billetter";
 import { onlineDiscountActive } from "@/lib/genbestil";
 import BookingClient from "../components/BookingClient";
 import BookingShell from "../components/BookingShell";
@@ -14,14 +16,30 @@ export const metadata: Metadata = pageMetadata("billetter");
 export default async function Page() {
   // Kun kommende datoer vises i billetkøbet — afholdte forestillinger filtreres
   // fra i den fælles kilde (lib/events).
-  const [shows, ticketTypes, addOns] = await Promise.all([
+  const [alleShows, ticketTypes, addOns] = await Promise.all([
     listShowDates(),
     listRecords(TABLES.ticketTypes),
     listRecords(TABLES.addOns),
   ]);
 
+  // Kan tallene ikke hentes, vises oversigten uden dem. Billetkøbet tjekker
+  // selv pladserne igen.
+  let ledige = new Map<string, number>();
+  try {
+    ledige = await hentLedigeForShows(getDb(), alleShows);
+  } catch (err) {
+    console.error("Kunne ikke hente ledige billetter til datooversigten", err);
+  }
+
+  // Er alle billetter væk, er datoen udsolgt, også uden flueben i Airtable.
+  const shows = alleShows.map((s) => ({
+    ...s,
+    soldOut: s.soldOut || ledige.get(s.id) === 0,
+  }));
+
   const showDates = shows.map((s) => ({
     ...s,
+    ledige: ledige.get(s.id) ?? null,
     // Onlinerabatten på drikkevarer er kun aktiv indtil kl. 12.00 dansk tid
     // på forestillingsdagen. Beregnes serverside (per request, da siden er
     // force-dynamic), så visningen matcher det checkout håndhæver.
