@@ -15,6 +15,7 @@ import {
   type Pladskategori,
 } from "@/lib/seating-colors";
 import type { Kapacitetskategori } from "@/lib/kapacitet";
+import { ledigeTekst } from "@/lib/ledige-tekst";
 import { SHOW_DURATION_TEXT } from "@/lib/site-config";
 import { fordelFradrag, restTekst } from "@/lib/gavekort-fordeling";
 import "./booking.css";
@@ -63,6 +64,8 @@ type ShowDate = {
   priceGroup: string;
   // Udsolgt-flag fra Events. Udsolgte datoer vises, men kan ikke bookes.
   soldOut: boolean;
+  // Ledige billetter i alt. null = tallet kunne ikke hentes og vises ikke.
+  ledige: number | null;
   // Om onlinerabatten på drikkevarer stadig er aktiv for datoen (før kl. 12.00
   // dansk tid på forestillingsdagen). Beregnet serverside; checkout håndhæver
   // det samme, så visningen aldrig lover en rabat, der ikke gives.
@@ -884,6 +887,10 @@ export default function BookingClient({
                       disabled={soldOut}
                       aria-disabled={soldOut || undefined}
                       aria-label={`${formatShortDate(s.date)} kl. ${s.time}${
+                        !soldOut && s.ledige !== null
+                          ? ", " + ledigeTekst(s.ledige)
+                          : ""
+                      }${
                         badges.length
                           ? ", " + badges.map((b) => b.label).join(", ")
                           : ""
@@ -905,6 +912,11 @@ export default function BookingClient({
                         {formatShortDate(s.date)}
                       </span>
                       <span className="date-picker-time">kl. {s.time}</span>
+                      {!soldOut && s.ledige !== null && (
+                        <span className="date-picker-left">
+                          {ledigeTekst(s.ledige)}
+                        </span>
+                      )}
                       {!soldOut && (
                         <span className="date-picker-go" aria-hidden="true">
                           Vælg →
